@@ -34,7 +34,6 @@
   - Demostrar que los errores tipados (`NOT_OFFERED`, `CONTRACT_VIOLATION`, `NOT_FOUND`, `SUBSTRATE_UNAVAILABLE`, `EMPTY`) se entregan correctamente en el sobre MCP `isError: true` con su JSON estructurado.
   - Hecho cuando: `go test -v -race ./pkg/bridge_integration/...` pasa en verde. (Completado: 11 pruebas de integración punta a punta sobre JSON-RPC stdio con servidor HTTP mock para publicadores, cubriendo éxito con payload y auth bearer, los 5 códigos de error de taxonomía tipada, `INVALID_TRANSITION` verbatim y neutralidad de dominio bajo `-race`).
 
-- [ ] **T8. Diagrama de secuencia Mermaid y documentación operativa.** RF-1 a RF-13
-  - Crear `docs/diagrams/008-execution-bridge-sequence.mmd` reflejando el flujo completo del Execution Bridge.
-  - Actualizar `MEMORY.md` y `README.md` documentando el soporte de funciones de dominio y las variables de configuración.
-  - Hecho cuando: El archivo Mermaid existe y la documentación del proyecto está actualizada.
+- [x] **T8. Diagrama de secuencia Mermaid y documentación operativa.** RF-1 a RF-13
+  - Generados `docs/diagrams/008-execution-bridge-sequence.mmd` y `docs/diagrams/008-execution-bridge-sequence.pdf` reflejando el flujo completo del Execution Bridge bajo Spec 011 T9.
+  - Actualizados `README.md`, `docs/deployment.md`, `docs/configuration.md`, `docs/runbook.md` y `MEMORY.md` con el soporte de funciones de dominio y variables de configuración (`MOLU_FRONT_DOMAIN_CALL_TIMEOUT`, `MOLU_FRONT_TOKEN_<REF>[_FILE]`).

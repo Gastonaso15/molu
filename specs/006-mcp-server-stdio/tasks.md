@@ -39,10 +39,9 @@
   - Conectar señal `SIGHUP` para hot-reload.
   - Hecho cuando: `make build` compile limpiamente y `go test -v -race ./...` pase en verde.
 
-- [ ] **T8. Diagrama de secuencia y documentación operativa.** RF-1 a RF-8
-  - Actualizar `docs/diagrams/006-mcp-server-stdio-sequence.mmd` con el flujo completo de los 13 primitivos.
-  - Actualizar `MEMORY.md` y `README.md`.
-  - Hecho cuando: Diagrama y documentación reflejen el estado real del servidor MCP.
+- [x] **T8. Diagrama de secuencia y documentación operativa.** RF-1 a RF-8
+  - Generados `docs/diagrams/006-mcp-server-sequence.mmd` y `docs/diagrams/006-mcp-server-sequence.pdf` (flujo completo de los 13 primitivos, validación, `XOLU-VL001`, errores tipados y `SIGHUP`) bajo Spec 011 T9.
+  - Actualizados `README.md`, `docs/deployment.md`, `docs/configuration.md`, `docs/runbook.md` y `MEMORY.md`.
 
 ## Correcciones de `tools/call` contra xolu real (verificadas el 24-oct-2026 con xolu v0.30.44)
 

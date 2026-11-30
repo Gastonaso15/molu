@@ -1,6 +1,6 @@
 # Spec 008 — Execution Bridge para Funciones de Dominio del Hub
 
-Estado: aprobada
+Estado: implementada
 
 ## Contexto y objetivo
 El servidor MCP **Molu** actualmente despacha llamadas (`tools/call`) a los 13 primitivos genéricos de xolu (Spec 006) y descubre herramientas registradas en el Hub mediante RPI Admit/Score en `tools/list` (Spec 004 / Spec 005). Sin embargo, cuando un agente de IA intenta invocar una función de dominio (`namespace.Nombre`, e.g., `work_orders.CreateOrder`) descubierta a través del Hub, Molu no dispone de un mecanismo de puente de ejecución para despachar la invocación al endpoint HTTP registrado por el publicador.

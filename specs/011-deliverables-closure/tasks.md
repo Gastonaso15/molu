@@ -46,6 +46,6 @@
   - **Archivos**: `docs/diagrams/006-mcp-server-sequence.mmd`, `docs/diagrams/008-execution-bridge-sequence.mmd`, `docs/diagrams/009-work-orders-create.mmd`, `docs/diagrams/009-work-orders-get.mmd`, `docs/diagrams/009-work-orders-advance.mmd`, `docs/diagrams/009-work-orders-list-templates.mmd`, y los 12 archivos `docs/diagrams/*.pdf`
   - **Hecho (30-nov-2026)**: Creados los 6 diagramas `.mmd` faltantes (`006`, `008`, `009-work-orders-{create,get,advance,list-templates}`), corregida la sintaxis Mermaid en la línea 31 de `001-taxonomy-sequence.mmd` (`Note over Molu,Xolu`), y renderizados los 12 `.pdf` con `-b white` vía `@mermaid-js/mermaid-cli` + `/usr/bin/google-chrome` (tamaños 144K–240K).
 
-- [ ] **T10. ADRs 013 y 014, cierre de T8 en Specs 006/008 y validación integral final.** RF-13, RF-1 a RF-14
-  - **Archivos**: `MEMORY.md`, `specs/006-mcp-server-stdio/tasks.md`, `specs/008-execution-bridge/tasks.md`, `specs/011-deliverables-closure/spec.md`
-  - **Hecho cuando**: `go test -v -race ./...`, `go vet ./...`, `make build` y chequeo de neutralidad pasan al 100%, y `MEMORY.md` refleja el estado final cerrado.
+- [x] **T10. ADRs 013 y 014, cierre de T8 en Specs 006/008 y validación integral final.** RF-13, RF-1 a RF-14
+  - **Archivos**: `MEMORY.md`, `README.md`, `specs/006-mcp-server-stdio/{spec,tasks}.md`, `specs/008-execution-bridge/{spec,tasks}.md`, `specs/011-deliverables-closure/spec.md`
+  - **Hecho (30-nov-2026)**: Registrados ADR-013 y ADR-014 en `MEMORY.md`, cerradas T8 de Specs 006 y 008, actualizados estados a `implementada`, y ejecutadas `go test -count=1 -race ./...`, `go vet ./...`, `make build` y verificación de neutralidad al 100%.

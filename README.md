@@ -131,7 +131,7 @@ Las 13 primitivas estándar definidas en §5.1 son:
 
 ## Comandos Principales
 
-- **Compilar**: `make build` (genera `bin/molu`)
+- **Compilar**: `make build` (genera `bin/molu`, `bin/hub`, `bin/publisher-orders` y `bin/publisher-issues`)
 - **Tests y cobertura**: `make test` y `make coverage`
 - **Arrancar local**: `make run-molu`
 - **MCP Inspector**: `make inspector` (usa npx para levantar el inspector conectado a `bin/molu`)
@@ -147,6 +147,19 @@ Las 13 primitivas estándar definidas en §5.1 son:
   - **Linux**: `make build && ./bin/molu` (o `make run-molu`). Asegúrate de tener las variables de entorno configuradas: `MOLU_FRONT_XOLU_URL`, `MOLU_FRONT_XOLU_AUTH_MODE`, `MOLU_FRONT_XOLU_TOKEN_FILE`.
   - **macOS**: Igual que Linux: `make build && ./bin/molu`. El script `levantar-xolu-macos.sh` usa el puerto 9191 por defecto.
   - **Windows**: `make build` desde PowerShell o CMD, luego ejecuta `.\bin\molu.exe`. Las variables de entorno se establecen típicamente con `set MOLU_FRONT_XOLU_URL=...` en CMD o `$env:MOLU_FRONT_XOLU_URL = ...` en PowerShell.
+
+---
+
+## Despliegue, Execution Bridge y Documentación Operativa
+
+- **Transportes**: `molu` soporta `MOLU_FRONT_TRANSPORT=stdio` (por defecto) y `streamable-http` (`MOLU_FRONT_HTTP_ADDR`, auth `none` | `bearer`).
+- **Hub y Execution Bridge**: al configurar `MOLU_FRONT_HUB_URL`, `molu` sondea el catálogo del Hub (`MOLU_FRONT_CATALOGUE_POLL_INTERVAL`), combina en `tools/list` los 13 primitivos con las funciones de dominio admitidas por RPI y despacha sus `tools/call` vía `ExecutionBridge` (`MOLU_FRONT_DOMAIN_CALL_TIMEOUT`) resolviendo secretos locales `MOLU_FRONT_TOKEN_<REF>[_FILE]`.
+- **Guías operativas y diagramas**:
+  - [Guía de Despliegue (4 procesos)](./docs/deployment.md)
+  - [Configuración Exhaustiva](./docs/configuration.md)
+  - [Runbook Operativo](./docs/runbook.md)
+  - [Extensibilidad RPI (`Score`)](./docs/rpi-extensibility.md)
+  - [Diagramas de secuencia (`.mmd` y `.pdf`)](./docs/diagrams)
 
 ## Licencia
 

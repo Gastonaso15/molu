@@ -1,6 +1,6 @@
 # Spec 006 — Servidor MCP Stdio y Despachador de Primitivos en Molu Frontend
 
-Estado: aprobada (actualizada con los 13 primitivos genéricos §5.1)
+Estado: implementada (13 primitivos genéricos §5.1 y T9.0–T9.8)
 
 ## Contexto y objetivo
 Actualmente, `cmd/molu/main.go` inicializa la sonda de salud de xolu (`pkg/exec`), el cliente y el cargador de esquemas (`pkg/schema`), y cuenta con el servidor MCP activo sobre transporte `stdio`. Los clientes MCP (agentes de IA e inspectores MCP) descubren (`tools/list`) e invocan (`tools/call`) las herramientas del sustrato operacional xolu.

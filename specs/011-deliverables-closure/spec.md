@@ -1,6 +1,6 @@
 # Spec 011 — Cierre de Brechas de Auditoría y Entregables Normativos
 
-Estado: aprobada
+Estado: implementada
 
 ## Contexto y objetivo
 La auditoría integral del repositorio (19-nov-2026) frente al documento normativo *SEAM-CURE — Equipo IA / MCP: Detalle de Entregables* (12 de septiembre de 2026) confirmó una base de código sólida y sin carreras de datos, pero identificó brechas normativas puntuales que impiden considerar cerrada la entrega formal: (1) documentación incompleta en despliegue de los 4 procesos, desfase en `configuration.md`, cobertura parcial de taxonomía en `runbook.md` y ausencia total de `.pdf` renderizados y diagramas de secuencia de las funciones de Work Orders (§2.3.1); (2) comportamiento incompleto en `molu` respecto a superficie unificada en `tools/list` (§0.5, §2.1), sondeo/retención de catálogo del Hub (`MOLU_FRONT_CATALOGUE_POLL_INTERVAL`) y transporte `streamable-http`; (3) falta de telemetría en el binario standalone `cmd/hub` (§2.3) y detalles de contrato/extensibilidad en RPI (§2.5).
