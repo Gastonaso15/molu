@@ -28,7 +28,7 @@ sequenceDiagram
         end
     else Tool es función de dominio (namespace.Nombre)
         Molu->>Xolu: Walk (ejecuta FSM de dominio)
-        ... mismo flujo de errores ...
+        Note over Molu,Xolu: Mismo flujo de errores tipados
     end
 
     Note over Agent,Xolu: Flujo: herramienta NO admitida (RPI Admit retorna vacío)

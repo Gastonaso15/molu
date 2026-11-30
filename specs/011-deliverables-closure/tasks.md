@@ -38,13 +38,13 @@
   - **Archivos**: `docs/deployment.md`, `docs/configuration.md`
   - **Hecho (30-nov-2026)**: Creada `docs/deployment.md` cubriendo los 4 procesos (`xolu`, `hub`, `publisher-orders`, `molu`), orden tolerado con backoff, transportes (`stdio` y `streamable-http`), `molu_help` y verificación post-arranque de conectividad; sincronizada `docs/configuration.md` 1:1 con las 63 variables efectivas en `pkg/config/config.go`, `pkg/telemetry/config.go`, `pkg/bridge/resolver.go`, `cmd/hub/main.go`, `cmd/publisher-orders/main.go` y `cmd/publisher-issues/main.go`. Verificada cobertura 100%, cero enlaces rotos y neutralidad de dominio.
 
-- [ ] **T8. Ampliación de `docs/runbook.md` (los 6 códigos de taxonomía y catálogo del Hub).** RF-11
+- [x] **T8. Ampliación de `docs/runbook.md` (los 6 códigos de taxonomía y catálogo del Hub).** RF-11
   - **Archivos**: `docs/runbook.md`
-  - **Hecho cuando**: `docs/runbook.md` documenta el procedimiento operativo para los 6 códigos de §2.4 + `XOLU-MOLU-FRONT-TIMEOUT`, retención de catálogo del Hub, y no contiene enlaces rotos.
+  - **Hecho (30-nov-2026)**: Ampliado `docs/runbook.md` cubriendo los 6 códigos de taxonomía §2.4 (`NOT_OFFERED`, `NOT_FOUND`, `EMPTY`, `INVALID_TRANSITION`, `CONTRACT_VIOLATION`, `SUBSTRATE_UNAVAILABLE`) más `XOLU-MOLU-FRONT-TIMEOUT`, distinción entre corte transitorio e intervención manual en `xolu`, diagnóstico de retención de catálogo del Hub (*stale-while-error*), corrección de enlaces rotos (`configuration.md`, `deployment.md`, `rpi-extensibility.md`) y verificación de cero menciones de dominio restringido.
 
-- [ ] **T9. Diagramas de secuencia propios en `.mmd` y renderizado a `.pdf` (`-b white`).** RF-12
+- [x] **T9. Diagramas de secuencia propios en `.mmd` y renderizado a `.pdf` (`-b white`).** RF-12
   - **Archivos**: `docs/diagrams/006-mcp-server-sequence.mmd`, `docs/diagrams/008-execution-bridge-sequence.mmd`, `docs/diagrams/009-work-orders-create.mmd`, `docs/diagrams/009-work-orders-get.mmd`, `docs/diagrams/009-work-orders-advance.mmd`, `docs/diagrams/009-work-orders-list-templates.mmd`, y los 12 archivos `docs/diagrams/*.pdf`
-  - **Hecho cuando**: Existen los 12 `.mmd` y sus 12 `.pdf` renderizados con tamaño > 0 bytes y fondo blanco (`-b white`).
+  - **Hecho (30-nov-2026)**: Creados los 6 diagramas `.mmd` faltantes (`006`, `008`, `009-work-orders-{create,get,advance,list-templates}`), corregida la sintaxis Mermaid en la línea 31 de `001-taxonomy-sequence.mmd` (`Note over Molu,Xolu`), y renderizados los 12 `.pdf` con `-b white` vía `@mermaid-js/mermaid-cli` + `/usr/bin/google-chrome` (tamaños 144K–240K).
 
 - [ ] **T10. ADRs 013 y 014, cierre de T8 en Specs 006/008 y validación integral final.** RF-13, RF-1 a RF-14
   - **Archivos**: `MEMORY.md`, `specs/006-mcp-server-stdio/tasks.md`, `specs/008-execution-bridge/tasks.md`, `specs/011-deliverables-closure/spec.md`

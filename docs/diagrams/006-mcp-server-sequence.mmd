@@ -1,0 +1,58 @@
+sequenceDiagram
+    autonumber
+    participant Client as Cliente MCP (stdio / streamable-http)
+    participant Server as molu (pkg/mcp/server.go)
+    participant Probe as HealthChecker (pkg/exec/probe.go)
+    participant Loader as PrimitiveProvider (SchemaLoader)
+    participant Hub as Hub / Discovery (opcional)
+    participant Xolu as HTTPXoluClient -> xolu
+
+    Note over Client,Xolu: Fase 1: Inicialización y Descubrimiento (superficie unificada)
+    Client->>Server: initialize {protocolVersion: "2024-11-05"}
+    Server-->>Client: capabilities {tools: {listChanged: true}}
+
+    Client->>Server: tools/list {tenant, roles, query}
+    Server->>Loader: GetPrimitives()
+    Loader-->>Server: 13 primitivos genéricos sin namespace
+    opt Hub conectado (Discovery != nil)
+        Server->>Hub: ListTools(ctx, AdmitContext)
+        Hub-->>Server: []ScoredTool admitidas (o EMPTY)
+        Server->>Server: Unificar 13 primitivos + dominio (primitivo gana ante colisión)
+    end
+    Server-->>Client: tools[] con JSON Schemas
+
+    Note over Client,Xolu: Fase 2: Invocación de Primitivo Genérico (tools/call)
+    Client->>Server: tools/call {name: "<primitivo>", arguments: {...}}
+    Server->>Probe: Check()
+    alt xolu no disponible
+        Probe-->>Server: XOLU-MOLU-FRONT-SUBSTRATE_UNAVAILABLE (RetryMetadata)
+        Server-->>Client: isError: true (SUBSTRATE_UNAVAILABLE)
+    else Primitivo no existe
+        Server-->>Client: isError: true (XOLU-MOLU-FRONT-NOT_OFFERED)
+    else Argumentos incumplen schema local
+        Server->>Loader: ValidateInput(primitive, args)
+        Loader-->>Server: XOLU-MOLU-FRONT-CONTRACT_VIOLATION (details.fields[])
+        Server-->>Client: isError: true (CONTRACT_VIOLATION)
+    else Ejecución contra xolu (REST / FSM v2 / OQL / Cal)
+        Server->>Xolu: Execute(ctx, primitive, args)
+        alt 404 (entidad, máquina o calendario inexistente)
+            Xolu-->>Server: HTTPError 404
+            Server-->>Client: isError: true (XOLU-MOLU-FRONT-NOT_FOUND)
+        else 400 XOLU-VL001 en create/update
+            Xolu-->>Server: XOLU-MOLU-FRONT-CONTRACT_VIOLATION (fields + xolu_details)
+            Server-->>Client: isError: true (CONTRACT_VIOLATION)
+        else Rechazo de guarda FSM en walk
+            Xolu-->>Server: XOLU-INVALID_TRANSITION (diagnóstico verbatim)
+            Server-->>Client: isError: true (INVALID_TRANSITION verbatim)
+        else Colección vacía (list / query / machine_history / cal_openings)
+            Xolu-->>Server: 200 OK (colección vacía)
+            Server-->>Client: isError: true (XOLU-MOLU-FRONT-EMPTY)
+        else Operación exitosa
+            Xolu-->>Server: 200 OK {payload}
+            Server-->>Client: content: [{type: "text", text: JSON}]
+        end
+    end
+
+    Note over Client,Xolu: Fase 3: Recarga en caliente (SIGHUP / Ticker)
+    Loader->>Server: UpdatePrimitives(newPrimitives)
+    Server-->>Client: notifications/tools/list_changed

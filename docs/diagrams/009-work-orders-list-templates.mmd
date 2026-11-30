@@ -1,0 +1,27 @@
+sequenceDiagram
+    autonumber
+    participant Agent as Agente MCP
+    participant Molu as molu (MCP + ExecutionBridge)
+    participant Pub as publisher-orders (:8092)
+    participant Xolu as xolu (OQL / REST)
+
+    Agent->>Molu: tools/call work_orders.ListTemplates {include_old_versions}
+    Molu->>Molu: RPI Offer + ValidateDomainInput + EnvSecretResolver
+    Molu->>Pub: POST /api/v1/orders/templates (Bearer token + X-Request-ID)
+
+    Pub->>Xolu: POST /api/v1/oql/query (SELECT * FROM work_order_templates)
+    alt Entidad work_order_templates aún no existe (XOLU-QL004)
+        Xolu-->>Pub: 400 {"error":{"code":"XOLU-QL004","message":"... does not exist"}}
+        Pub-->>Molu: 200 OK {"templates": []}
+        Molu-->>Agent: Lista vacía de plantillas (sin error)
+    else Consulta exitosa
+        Xolu-->>Pub: 200 OK {rows[]}
+        Pub->>Pub: Filtrar latest (salvo include_old_versions=true)
+        Pub->>Pub: Decodificar workflow_states, header_items, bloques, consumibles, acciones y validar supported
+        Pub-->>Molu: 200 OK {"templates": [...]}
+        Molu-->>Agent: Catálogo de plantillas con estados y soporte
+    else xolu inalcanzable / 5xx
+        Xolu-->>Pub: 5xx / error de red
+        Pub-->>Molu: 503 XOLU-MOLU-FRONT-SUBSTRATE_UNAVAILABLE
+        Molu-->>Agent: isError: true (SUBSTRATE_UNAVAILABLE)
+    end

@@ -1,0 +1,34 @@
+sequenceDiagram
+    autonumber
+    participant Agent as Agente MCP
+    participant Molu as molu (MCP + ExecutionBridge)
+    participant Pub as publisher-orders (:8092)
+    participant Xolu as xolu (REST + OQL + FSM v2)
+
+    Agent->>Molu: tools/call work_orders.GetOrder {order_id}
+    Molu->>Molu: RPI Offer + ValidateDomainInput + EnvSecretResolver
+    Molu->>Pub: POST /api/v1/orders/get (Bearer token + X-Request-ID)
+
+    Pub->>Xolu: GET /api/v1/work_orders/{order_id}
+    alt Orden no existe
+        Xolu-->>Pub: 404 Not Found
+        Pub-->>Molu: 404 Not Found
+        Molu-->>Agent: isError: true (XOLU-MOLU-FRONT-NOT_FOUND)
+    else Orden encontrada
+        Xolu-->>Pub: 200 OK {documento work_orders}
+        Pub->>Xolu: OQL sobre work_order_blocks (ordenados por block_index)
+        Xolu-->>Pub: bloques[] (estado, responsables, values)
+
+        opt Orden con plantilla y mobile_warehouse_id > 0
+            Pub->>Xolu: Leer plantilla, consumibles, warehouse y unidades
+            Xolu-->>Pub: líneas de consumo y stock del almacén móvil
+        end
+
+        alt Orden legacy (con machine_id y sin workflow de plantilla)
+            Pub->>Xolu: GET /api/v2/fsm/machine/{machine_id}/history
+            Xolu-->>Pub: history[]
+        end
+
+        Pub-->>Molu: 200 OK {OrderDetail completo}
+        Molu-->>Agent: OrderDetail (estado, bloques, respuestas, almacén/consumos, historial)
+    end

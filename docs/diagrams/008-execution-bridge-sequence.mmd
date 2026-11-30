@@ -1,0 +1,64 @@
+sequenceDiagram
+    autonumber
+    participant Agent as Agente (Cliente MCP)
+    participant Server as molu MCP Server (pkg/mcp)
+    participant Cache as ToolLookup (RemoteHubClient / Registry)
+    participant Bridge as ExecutionBridge (pkg/bridge)
+    participant RPI as Proveedor RPI (pkg/rpi)
+    participant Secrets as EnvSecretResolver (pkg/bridge)
+    participant Pub as Publicador Externo (HTTP Endpoint)
+
+    Agent->>Server: tools/call {name: "namespace.Nombre", arguments: {...}}
+    Server->>Server: isToolOffered("namespace.Nombre") vía CatalogLookup
+    alt Herramienta no está en el catálogo
+        Server-->>Agent: isError: true (XOLU-MOLU-FRONT-NOT_OFFERED)
+    end
+
+    Server->>Bridge: Execute(ctx, toolName, args, AdmitContext)
+    Bridge->>Cache: Lookup(toolName)
+    Cache-->>Bridge: ToolRegistration {endpoint, inputSchema, auth: {mode, header, token_ref}}
+
+    Bridge->>RPI: rpi.Offer(ctx, actx, candidate)
+    alt Excluida por RPI para tenant/roles
+        RPI-->>Bridge: XOLU-MOLU-FRONT-NOT_OFFERED
+        Bridge-->>Server: NOT_OFFERED
+        Server-->>Agent: isError: true (NOT_OFFERED)
+    end
+
+    Bridge->>Bridge: ValidateDomainInput(inputSchema, args)
+    alt Argumentos violan el JSON Schema
+        Bridge-->>Server: XOLU-MOLU-FRONT-CONTRACT_VIOLATION (details.fields[])
+        Server-->>Agent: isError: true (CONTRACT_VIOLATION)
+    end
+
+    opt auth.mode != "none" && auth.token_ref != ""
+        Bridge->>Secrets: Resolve(token_ref)
+        alt Secreto MOLU_FRONT_TOKEN_<REF>[_FILE] ausente
+            Secrets-->>Bridge: ErrSecretNotFound
+            Bridge-->>Server: XOLU-MOLU-FRONT-CONTRACT_VIOLATION
+            Server-->>Agent: isError: true (CONTRACT_VIOLATION)
+        end
+    end
+
+    Bridge->>Pub: POST endpoint (JSON args + Auth + X-Request-ID + traceparent)
+    alt HTTP 200 OK con datos
+        Pub-->>Bridge: 200 OK {payload JSON}
+        Bridge-->>Server: payload
+        Server-->>Agent: content: [{type: "text", text: JSON}]
+    else HTTP 200 OK con colección vacía
+        Pub-->>Bridge: 200 OK {items: [] / count: 0}
+        Bridge-->>Server: XOLU-MOLU-FRONT-EMPTY
+        Server-->>Agent: isError: true (EMPTY)
+    else HTTP 404 Not Found
+        Pub-->>Bridge: 404 Not Found
+        Bridge-->>Server: XOLU-MOLU-FRONT-NOT_FOUND
+        Server-->>Agent: isError: true (NOT_FOUND)
+    else Error tipado de sustrato (XOLU-INVALID_TRANSITION / XOLU-*)
+        Pub-->>Bridge: 409 / 400 {"code":"XOLU-*","message":...,"details":...}
+        Bridge-->>Server: *taxonomy.TypedError verbatim
+        Server-->>Agent: isError: true (código y diagnóstico verbatim)
+    else HTTP 5xx / Timeout / Conexión rechazada
+        Pub-->>Bridge: 5xx / error de red
+        Bridge-->>Server: XOLU-MOLU-FRONT-SUBSTRATE_UNAVAILABLE
+        Server-->>Agent: isError: true (SUBSTRATE_UNAVAILABLE)
+    end
