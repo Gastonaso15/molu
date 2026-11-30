@@ -171,21 +171,83 @@ func TestParse_Concurrent(t *testing.T) {
 	}
 }
 
-// Brecha conocida (spec 013, hallazgo del 26-nov-2026): el parser aún no evalúa llamadas a
-// componentes con argumentos; el ejemplo que el propio prompt enseña devuelve raíz nula.
-func TestParse_ComponentCalls_KnownGap(t *testing.T) {
-	res := Parse("root = Stack([header])\nheader = CardHeader(\"User Tools\")\n")
-	if res.Root == nil {
-		t.Skip("brecha conocida: Parse no evalúa llamadas a componentes (root = Stack([...]) da raíz nula)")
+func TestParse_ComponentCalls(t *testing.T) {
+	res := parseWithin(t, "root = Stack([header])\nheader = CardHeader(\"User Tools\")\n", 3*time.Second)
+	if len(res.Errors) != 0 {
+		t.Fatalf("unexpected errors: %v", res.Errors)
+	}
+	if res.Root == nil || res.Root.Type != "Stack" {
+		t.Fatalf("expected Root.Type=Stack, got %+v", res.Root)
+	}
+	if len(res.Root.Children) != 1 {
+		t.Fatalf("expected 1 child under Stack, got %d (%+v)", len(res.Root.Children), res.Root.Children)
+	}
+	child := res.Root.Children[0]
+	if child.Type != "CardHeader" || child.Props["text"] != "User Tools" {
+		t.Fatalf("expected CardHeader(\"User Tools\"), got %+v", child)
 	}
 }
 
-// Brecha conocida: en una expresión sin precedencia, parseExpression trata cualquier token como
-// operador infijo, así que una statement se come a la siguiente y los programas de varias
-// líneas (los que genera el modelo) pierden la raíz.
-func TestParse_MultipleStatements_KnownGap(t *testing.T) {
-	res := Parse("header = \"cabecera\"\nroot = header")
-	if res.Root == nil {
-		t.Skip("brecha conocida: un programa de varias statements devuelve raíz nula (las statements no respetan sus límites)")
+func TestParse_MultipleStatements(t *testing.T) {
+	res := parseWithin(t, "header = \"cabecera\"\nroot = header", 3*time.Second)
+	if len(res.Errors) != 0 {
+		t.Fatalf("unexpected errors: %v", res.Errors)
+	}
+	if res.Root == nil || res.Root.Props["text"] != "cabecera" {
+		t.Fatalf("expected Root text \"cabecera\", got %+v", res.Root)
+	}
+}
+
+func TestParse_FullProgramWithActionsVariablesAndForwardRefs(t *testing.T) {
+	prog := `
+$title = "Bomba principal"
+$priority = "high"
+
+root = Stack([header, form, tbl])
+header = CardHeader($title)
+form = Form("create", submitBtn, [Input("title", $title)])
+submitBtn = Button("Crear Orden", @Run("work_orders.CreateOrder", title: $title, priority: $priority), @Set($priority, "medium"), @Reset($title))
+tbl = Table([Col("Title", orders.rows.title), Col("Priority", orders.rows.priority)])
+`
+	res := parseWithin(t, prog, 3*time.Second)
+	if len(res.Errors) != 0 {
+		t.Fatalf("unexpected errors: %v", res.Errors)
+	}
+	if res.Root == nil || res.Root.Type != "Stack" || len(res.Root.Children) != 3 {
+		t.Fatalf("expected Stack with 3 children, got %+v", res.Root)
+	}
+	header := res.Root.Children[0]
+	if header.Type != "CardHeader" || header.Props["text"] != "Bomba principal" {
+		t.Fatalf("expected resolved $title on CardHeader, got %+v", header)
+	}
+	form := res.Root.Children[1]
+	if form.Type != "Form" || len(form.Children) < 2 {
+		t.Fatalf("expected Form with Button and Input children, got %+v", form)
+	}
+	btn := form.Children[0]
+	if btn.Type != "Button" || len(btn.Actions) != 3 {
+		t.Fatalf("expected Button with 3 actions (@Run, @Set, @Reset), got %+v", btn)
+	}
+	run := btn.Actions[0]
+	if run.Name != "@Run" || run.Tool != "work_orders.CreateOrder" || run.NamedArgs["title"] != "Bomba principal" {
+		t.Fatalf("unexpected @Run action: %+v", run)
+	}
+	state, _ := res.Meta["state"].(map[string]any)
+	if state["title"] != "Bomba principal" || state["priority"] != "high" {
+		t.Fatalf("expected initial state in Meta, got %v", res.Meta)
+	}
+}
+
+func TestParse_CircularReferenceDoesNotHang(t *testing.T) {
+	res := parseWithin(t, "a = b\nb = a\nroot = a\n", 3*time.Second)
+	if len(res.Errors) == 0 {
+		t.Fatalf("expected circular reference error, got none (root=%+v)", res.Root)
+	}
+}
+
+func TestParse_ArithmeticAndCodeFences(t *testing.T) {
+	res := parseWithin(t, "```openui\nroot = 2 + 3 * 4\n```", 3*time.Second)
+	if len(res.Errors) != 0 || res.Root == nil || res.Root.Props["text"] != "14" {
+		t.Fatalf("expected arithmetic result 14, got root=%+v errors=%v", res.Root, res.Errors)
 	}
 }

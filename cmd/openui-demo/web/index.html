@@ -1,0 +1,790 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Molu · OpenUI Interactive Workbench</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --panel: #121933;
+      --panel-alt: #182244;
+      --border: #27345e;
+      --text: #e6ecff;
+      --muted: #95a4cc;
+      --accent: #4f8cff;
+      --accent-soft: rgba(79, 140, 255, 0.16);
+      --ok: #2ecc71;
+      --warn: #f5a623;
+      --err: #ff5c7a;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: var(--sans);
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 18px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 15px;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 12px;
+      background: var(--panel-alt);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .pill.ok { color: var(--ok); border-color: rgba(46, 204, 113, 0.4); }
+    .pill.warn { color: var(--warn); border-color: rgba(245, 166, 35, 0.4); }
+    .pill.err { color: var(--err); border-color: rgba(255, 92, 122, 0.45); }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    label.inline {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    input, textarea, select {
+      background: #0d1429;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 9px;
+      font-family: var(--sans);
+      font-size: 13px;
+    }
+    textarea, code, pre { font-family: var(--mono); }
+    button {
+      background: var(--accent);
+      color: #fff;
+      border: 0;
+      border-radius: 6px;
+      padding: 7px 13px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover { filter: brightness(1.08); }
+    button.secondary {
+      background: var(--panel-alt);
+      border: 1px solid var(--border);
+      color: var(--text);
+    }
+    button.small { padding: 4px 9px; font-size: 12px; }
+    main {
+      display: grid;
+      grid-template-columns: 310px 1fr 370px;
+      gap: 14px;
+      padding: 14px 18px;
+      min-height: calc(100vh - 64px);
+    }
+    @media (max-width: 1120px) {
+      main { grid-template-columns: 1fr; }
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .card h2 {
+      margin: 0;
+      font-size: 13px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .catalog-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-height: 68vh;
+      overflow-y: auto;
+    }
+    .tool-item {
+      background: var(--panel-alt);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      cursor: pointer;
+      transition: border-color 0.15s;
+    }
+    .tool-item:hover { border-color: var(--accent); }
+    .tool-top {
+      display: flex;
+      justify-content: space-between;
+      gap: 6px;
+      align-items: center;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .tool-name { font-family: var(--mono); font-size: 11px; color: var(--accent); }
+    .tool-desc { font-size: 12px; color: var(--muted); margin-top: 3px; }
+    .badge {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      text-transform: uppercase;
+    }
+    .prompt-row {
+      display: flex;
+      gap: 8px;
+      align-items: flex-start;
+    }
+    .prompt-row textarea { flex: 1; min-height: 62px; resize: vertical; }
+    .canvas {
+      background: #0d1429;
+      border: 1px dashed var(--border);
+      border-radius: 8px;
+      padding: 14px;
+      min-height: 260px;
+    }
+    .ui-stack { display: flex; flex-direction: column; gap: 10px; }
+    .ui-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    .ui-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .ui-card-header {
+      font-weight: 700;
+      font-size: 15px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 6px;
+    }
+    .ui-form {
+      background: var(--panel-alt);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .ui-field { display: flex; flex-direction: column; gap: 3px; font-size: 12px; }
+    table.ui-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    table.ui-table th, table.ui-table td {
+      border: 1px solid var(--border);
+      padding: 6px 8px;
+      text-align: left;
+    }
+    table.ui-table th { background: var(--panel-alt); color: var(--muted); }
+    pre.codebox {
+      margin: 0;
+      background: #0d1429;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 9px;
+      font-size: 12px;
+      overflow-x: auto;
+      white-space: pre-wrap;
+      max-height: 210px;
+      overflow-y: auto;
+    }
+    .taxonomy-box {
+      border-radius: 8px;
+      padding: 10px;
+      font-size: 12px;
+      border: 1px solid var(--border);
+      background: #0d1429;
+    }
+    .taxonomy-box.ok { border-color: rgba(46, 204, 113, 0.5); }
+    .taxonomy-box.err { border-color: rgba(255, 92, 122, 0.6); background: rgba(255, 92, 122, 0.08); }
+    .state-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      font-size: 11px;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <span>Molu · OpenUI Workbench</span>
+      <span id="healthBadge" class="pill">Checking sidecar...</span>
+      <span id="ratioBadge" class="pill">Prompt ratio: —</span>
+    </div>
+    <div class="controls">
+      <label class="inline">Tenant <input id="tenantInput" value="demo" size="12"></label>
+      <label class="inline">Roles <input id="rolesInput" value="operator" size="16" placeholder="comma,separated"></label>
+      <button id="refreshCatalogBtn" class="secondary">Load Catalog</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="card">
+      <h2>
+        <span>Axis 1 · Admitted Catalog</span>
+        <span id="catalogCount" class="badge">0</span>
+      </h2>
+      <input id="catalogFilter" placeholder="Filter tools or components...">
+      <div id="catalogList" class="catalog-list"></div>
+    </section>
+
+    <section class="card">
+      <h2>
+        <span>Generative OpenUI Lang Canvas</span>
+        <button id="toggleCodeBtn" class="secondary small">Toggle OpenUI Code</button>
+      </h2>
+      <div class="prompt-row">
+        <textarea id="queryInput" placeholder="Describe the operational view or action (e.g., Show active records table and creation form)..."></textarea>
+        <div style="display:flex;flex-direction:column;gap:6px;">
+          <button id="generateBtn">Generate UI</button>
+          <button id="sampleBtn" class="secondary small">Load Sample</button>
+        </div>
+      </div>
+
+      <div id="stateBar" class="state-bar"></div>
+      <div id="parseErrors" class="taxonomy-box err" style="display:none;"></div>
+      <div id="uiCanvas" class="canvas">
+        <div style="color:var(--muted);font-size:13px;">Load the catalog or click <strong>Generate UI</strong> (or <strong>Load Sample</strong>) to render interactive OpenUI components.</div>
+      </div>
+
+      <div id="codeViewerWrap" style="display:none;flex-direction:column;gap:8px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <strong style="font-size:12px;color:var(--muted);">OpenUI Lang Program (editable)</strong>
+          <div style="display:flex;gap:6px;">
+            <button id="parseManualBtn" class="secondary small">Re-Parse Program</button>
+            <button id="togglePromptBtn" class="secondary small">Show System Prompt</button>
+          </div>
+        </div>
+        <textarea id="programInput" rows="7" style="width:100%;font-size:12px;"></textarea>
+        <pre id="promptPreview" class="codebox" style="display:none;"></pre>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2><span>Axis 2 · Direct &amp; @Run Execution</span></h2>
+      <div class="ui-form">
+        <label class="ui-field">MCP Tool Name
+          <input id="runToolInput" placeholder="e.g. walk, find, work_orders.CreateOrder">
+        </label>
+        <label class="ui-field">Arguments (JSON object)
+          <textarea id="runArgsInput" rows="4">{}</textarea>
+        </label>
+        <button id="runDirectBtn">Execute @Run via /api/run</button>
+      </div>
+
+      <h2><span>Typed Taxonomy Result (§2.4)</span></h2>
+      <div id="runResultBox" class="taxonomy-box">
+        <span style="color:var(--muted);">No @Run execution triggered yet.</span>
+      </div>
+      <pre id="runRawJson" class="codebox" style="display:none;"></pre>
+    </section>
+  </main>
+
+  <script>
+    const state = {
+      tools: [],
+      components: [],
+      bindings: {},
+      root: null,
+      promptPreview: "",
+      program: ""
+    };
+
+    const $ = (id) => document.getElementById(id);
+
+    function currentContext() {
+      const tenant = ($("tenantInput").value || "demo").trim();
+      const roles = ($("rolesInput").value || "")
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+      return { tenant, roles };
+    }
+
+    async function refreshHealth() {
+      try {
+        const res = await fetch("/healthz");
+        const data = await res.json();
+        const badge = $("healthBadge");
+        if (data.llm_configured) {
+          badge.className = "pill ok";
+          badge.textContent = "Sidecar OK · " + (data.transport || "http") + " · LLM ready";
+        } else {
+          badge.className = "pill warn";
+          badge.textContent = "Sidecar OK · " + (data.transport || "http") + " · LLM unconfigured (manual/@Run mode)";
+        }
+      } catch (err) {
+        $("healthBadge").className = "pill err";
+        $("healthBadge").textContent = "Sidecar unreachable: " + err.message;
+      }
+    }
+
+    async function loadCatalog() {
+      const { tenant, roles } = currentContext();
+      const params = new URLSearchParams({ tenant });
+      if (roles.length) params.set("roles", roles.join(","));
+      const box = $("catalogList");
+      box.innerHTML = '<div style="color:var(--muted);font-size:12px;">Querying molu tools/list...</div>';
+      try {
+        const res = await fetch("/api/catalog?" + params.toString());
+        const data = await res.json();
+        if (!res.ok) {
+          box.innerHTML = "";
+          showRunError(res.status, data.typed_error || { code: data.code || "CATALOG_ERROR", message: data.error });
+          return;
+        }
+        state.tools = data.tools || [];
+        state.components = data.components || [];
+        state.promptPreview = data.prompt_preview || "";
+        $("promptPreview").textContent = state.promptPreview;
+        $("catalogCount").textContent = String(data.count || 0);
+        const pct = data.catalog_json_bytes > 0 ? Math.round((data.compression_ratio || 0) * 100) : 0;
+        $("ratioBadge").textContent = "Prompt: " + data.prompt_bytes + " B / JSON: " + data.catalog_json_bytes + " B (" + pct + "%)";
+        renderCatalog();
+      } catch (err) {
+        box.innerHTML = '<div style="color:var(--err);font-size:12px;">' + escapeHtml(err.message) + "</div>";
+      }
+    }
+
+    function renderCatalog() {
+      const filter = ($("catalogFilter").value || "").trim().toLowerCase();
+      const box = $("catalogList");
+      box.innerHTML = "";
+      const items = state.components.filter((c) => {
+        if (!filter) return true;
+        return (c.Name || "").toLowerCase().includes(filter) ||
+          (c.ToolName || "").toLowerCase().includes(filter) ||
+          (c.Type || "").toLowerCase().includes(filter);
+      });
+      if (!items.length) {
+        box.innerHTML = '<div style="color:var(--muted);font-size:12px;">No matching tools on admitted surface.</div>';
+        return;
+      }
+      for (const comp of items) {
+        const div = document.createElement("div");
+        div.className = "tool-item";
+        div.innerHTML =
+          '<div class="tool-top"><span>' + escapeHtml(comp.Name) + '</span><span class="badge">' + escapeHtml(comp.Type || "Generic") + "</span></div>" +
+          '<div class="tool-name">' + escapeHtml(comp.ToolName || comp.Name) + "</div>" +
+          '<div class="tool-desc">' + escapeHtml(comp.Description || "") + "</div>";
+        div.onclick = () => {
+          $("runToolInput").value = comp.ToolName || comp.Name;
+          const template = {};
+          if (comp.Props && typeof comp.Props === "object") {
+            for (const k of Object.keys(comp.Props)) {
+              if (!k.startsWith("_")) template[k] = "";
+            }
+          }
+          $("runArgsInput").value = JSON.stringify(template, null, 2);
+        };
+        box.appendChild(div);
+      }
+    }
+
+    async function generateUI() {
+      const { tenant, roles } = currentContext();
+      const query = ($("queryInput").value || "").trim();
+      if (!query) return;
+      $("uiCanvas").innerHTML = '<div style="color:var(--muted);font-size:13px;">Generating OpenUI Lang...</div>';
+      $("parseErrors").style.display = "none";
+      try {
+        const res = await fetch("/api/generate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ tenant, roles, query })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          $("uiCanvas").innerHTML = "";
+          showParseErrors([data.code ? data.code + ": " + data.error : (data.error || "Generation failed")]);
+          return;
+        }
+        applyParsedResponse(data);
+      } catch (err) {
+        showParseErrors([err.message]);
+      }
+    }
+
+    async function parseManualProgram() {
+      const program = $("programInput").value || "";
+      $("parseErrors").style.display = "none";
+      try {
+        const res = await fetch("/api/parse", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ program })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          showParseErrors([data.error || "Parse error"]);
+          return;
+        }
+        applyParsedResponse(data);
+      } catch (err) {
+        showParseErrors([err.message]);
+      }
+    }
+
+    function applyParsedResponse(data) {
+      state.program = data.program || "";
+      $("programInput").value = state.program;
+      if (data.prompt) {
+        state.promptPreview = data.prompt;
+        $("promptPreview").textContent = data.prompt;
+      }
+      if (data.parse_errors && data.parse_errors.length) {
+        showParseErrors(data.parse_errors);
+      } else {
+        $("parseErrors").style.display = "none";
+      }
+      state.root = data.root || null;
+      renderElementTree();
+    }
+
+    function showParseErrors(errs) {
+      const el = $("parseErrors");
+      el.style.display = "block";
+      el.innerHTML = "<strong>Diagnostics:</strong><br>" + errs.map(escapeHtml).join("<br>");
+    }
+
+    function renderStateBar() {
+      const bar = $("stateBar");
+      bar.innerHTML = "";
+      const keys = Object.keys(state.bindings);
+      if (!keys.length) return;
+      for (const k of keys) {
+        const span = document.createElement("span");
+        span.className = "pill";
+        span.textContent = "$" + k + " = " + JSON.stringify(state.bindings[k]);
+        bar.appendChild(span);
+      }
+    }
+
+    function renderElementTree() {
+      renderStateBar();
+      const canvas = $("uiCanvas");
+      canvas.innerHTML = "";
+      if (!state.root) {
+        canvas.innerHTML = '<div style="color:var(--muted);font-size:13px;">No root ElementNode parsed.</div>';
+        return;
+      }
+      canvas.appendChild(renderNode(state.root));
+    }
+
+    function resolveDynamicText(props) {
+      if (!props) return "";
+      if (props.state_ref) {
+        const key = String(props.state_ref).replace(/^\$/, "");
+        if (Object.prototype.hasOwnProperty.call(state.bindings, key)) {
+          return String(state.bindings[key]);
+        }
+      }
+      if (props.text !== undefined && props.text !== null) return String(props.text);
+      if (props.title !== undefined && props.title !== null) return String(props.title);
+      if (props.label !== undefined && props.label !== null) return String(props.label);
+      return "";
+    }
+
+    function handleNodeAction(act, formInputs) {
+      if (!act) return;
+      if (act.name === "@Set") {
+        const rawKey = String((act.args && act.args[0]) || "").replace(/^\$/, "");
+        if (rawKey) {
+          state.bindings[rawKey] = act.args && act.args.length > 1 ? act.args[1] : null;
+          renderElementTree();
+        }
+        return;
+      }
+      if (act.name === "@Reset") {
+        const rawKey = String((act.args && act.args[0]) || "").replace(/^\$/, "");
+        if (rawKey) {
+          delete state.bindings[rawKey];
+          renderElementTree();
+        }
+        return;
+      }
+      if (act.name === "@Run") {
+        const tool = act.tool || (act.args && act.args[0]) || "";
+        const mergedArgs = Object.assign({}, (act.args && typeof act.args[1] === "object" ? act.args[1] : {}), act.named_args || {});
+        if (formInputs) {
+          for (const [k, inp] of Object.entries(formInputs)) {
+            if (inp.value !== "") mergedArgs[k] = inp.value;
+          }
+        }
+        $("runToolInput").value = tool;
+        $("runArgsInput").value = JSON.stringify(mergedArgs, null, 2);
+        executeRun(tool, mergedArgs);
+      }
+    }
+
+    function renderNode(node) {
+      if (!node) return document.createTextNode("");
+      const type = node.type || "element";
+      const props = node.props || {};
+      const children = node.children || [];
+      const actions = node.actions || [];
+
+      if (type === "Stack" || type === "List" || type === "Row") {
+        const el = document.createElement("div");
+        el.className = type === "Row" ? "ui-row" : "ui-stack";
+        for (const ch of children) el.appendChild(renderNode(ch));
+        return el;
+      }
+
+      if (type === "CardHeader") {
+        const el = document.createElement("div");
+        el.className = "ui-card-header";
+        el.textContent = resolveDynamicText(props) || "Section";
+        return el;
+      }
+
+      if (type === "Card") {
+        const el = document.createElement("div");
+        el.className = "ui-card";
+        const heading = resolveDynamicText(props);
+        if (heading) {
+          const h = document.createElement("div");
+          h.className = "ui-card-header";
+          h.textContent = heading;
+          el.appendChild(h);
+        }
+        for (const ch of children) el.appendChild(renderNode(ch));
+        return el;
+      }
+
+      if (type === "Table") {
+        return renderTableNode(props, children);
+      }
+
+      if (type === "Chart") {
+        return renderChartNode(props, children);
+      }
+
+      if (type === "Button") {
+        const btn = document.createElement("button");
+        btn.textContent = resolveDynamicText(props) || "Run";
+        btn.onclick = () => {
+          for (const act of actions) handleNodeAction(act, null);
+        };
+        return btn;
+      }
+
+      if (type === "Form" || type === "Query" || type === "Mutation" || actions.length > 0 || props.tool) {
+        const wrap = document.createElement("div");
+        wrap.className = "ui-form";
+        const title = document.createElement("div");
+        title.innerHTML = '<strong>' + escapeHtml(type) + "</strong>" +
+          (props.tool ? ' <span class="tool-name">' + escapeHtml(props.tool) + "</span>" : "");
+        wrap.appendChild(title);
+
+        const inputs = {};
+        for (const [k, v] of Object.entries(props)) {
+          if (k === "tool" || k === "label" || k === "title" || k === "text") continue;
+          const field = document.createElement("label");
+          field.className = "ui-field";
+          field.textContent = k;
+          const inp = document.createElement("input");
+          inp.value = v !== null && v !== undefined ? String(v) : "";
+          inputs[k] = inp;
+          field.appendChild(inp);
+          wrap.appendChild(field);
+        }
+        for (const ch of children) wrap.appendChild(renderNode(ch));
+        for (const act of actions) {
+          const btn = document.createElement("button");
+          btn.textContent = act.name === "@Run" ? "Execute " + (act.tool || props.tool || "") : act.name;
+          btn.onclick = () => handleNodeAction(act, inputs);
+          wrap.appendChild(btn);
+        }
+        return wrap;
+      }
+
+      const span = document.createElement("div");
+      const txt = resolveDynamicText(props);
+      span.textContent = txt || (children.length ? "" : JSON.stringify(props));
+      for (const ch of children) span.appendChild(renderNode(ch));
+      return span;
+    }
+
+    function renderTableNode(props, children) {
+      const tbl = document.createElement("table");
+      tbl.className = "ui-table";
+      const rows = Array.isArray(props.rows) ? props.rows : [];
+      if (rows.length > 0 && typeof rows[0] === "object") {
+        const cols = Object.keys(rows[0]);
+        const thead = document.createElement("thead");
+        thead.innerHTML = "<tr>" + cols.map((c) => "<th>" + escapeHtml(c) + "</th>").join("") + "</tr>";
+        tbl.appendChild(thead);
+        const tbody = document.createElement("tbody");
+        for (const row of rows) {
+          const tr = document.createElement("tr");
+          tr.innerHTML = cols.map((c) => "<td>" + escapeHtml(String(row[c] ?? "")) + "</td>").join("");
+          tbody.appendChild(tr);
+        }
+        tbl.appendChild(tbody);
+        return tbl;
+      }
+      const tbody = document.createElement("tbody");
+      if (children.length === 0) {
+        const tr = document.createElement("tr");
+        tr.innerHTML = '<td style="color:var(--muted);">Table (' + escapeHtml(props.text || "empty") + ")</td>";
+        tbody.appendChild(tr);
+      } else {
+        for (const ch of children) {
+          const tr = document.createElement("tr");
+          const td = document.createElement("td");
+          td.appendChild(renderNode(ch));
+          tr.appendChild(td);
+          tbody.appendChild(tr);
+        }
+      }
+      tbl.appendChild(tbody);
+      return tbl;
+    }
+
+    function renderChartNode(props, children) {
+      const box = document.createElement("div");
+      box.className = "ui-card";
+      box.innerHTML = '<div class="ui-card-header">' + escapeHtml(resolveDynamicText(props) || "Chart") + "</div>";
+      const vals = children.map((c) => Number(c.props && c.props.text)).filter((n) => !Number.isNaN(n));
+      if (!vals.length) {
+        const note = document.createElement("div");
+        note.style.cssText = "color:var(--muted);font-size:12px;";
+        note.textContent = "Chart container (provide numeric values to render SVG bars).";
+        box.appendChild(note);
+        return box;
+      }
+      const max = Math.max(...vals, 1);
+      const bars = vals.map((v, i) => {
+        const h = Math.round((v / max) * 70);
+        const x = i * 34 + 6;
+        return '<rect x="' + x + '" y="' + (80 - h) + '" width="24" height="' + h + '" rx="3" fill="#4f8cff"></rect>';
+      }).join("");
+      box.insertAdjacentHTML("beforeend", '<svg width="' + Math.max(vals.length * 34 + 12, 120) + '" height="90">' + bars + "</svg>");
+      return box;
+    }
+
+    async function executeRun(tool, args) {
+      const { tenant, roles } = currentContext();
+      const box = $("runResultBox");
+      const raw = $("runRawJson");
+      box.className = "taxonomy-box";
+      box.innerHTML = '<span style="color:var(--muted);">Executing via molu...</span>';
+      raw.style.display = "none";
+
+      try {
+        const res = await fetch("/api/run", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ tenant, roles, tool, args })
+        });
+        const data = await res.json();
+        raw.style.display = "block";
+        raw.textContent = JSON.stringify(data, null, 2);
+        if (data.ok) {
+          box.className = "taxonomy-box ok";
+          box.innerHTML = '<strong>HTTP ' + res.status + ' · OK</strong><br>Tool <code>' + escapeHtml(tool) + "</code> completed cleanly.";
+        } else {
+          showRunError(res.status, data.typed_error || { code: "ERROR", message: data.error });
+        }
+      } catch (err) {
+        showRunError(0, { code: "NETWORK_ERROR", message: err.message });
+      }
+    }
+
+    function showRunError(status, typed) {
+      const box = $("runResultBox");
+      box.className = "taxonomy-box err";
+      const code = (typed && typed.code) || "ERROR";
+      const msg = (typed && typed.message) || "Unknown error";
+      const details = typed && typed.details ? "<br><small>" + escapeHtml(JSON.stringify(typed.details)) + "</small>" : "";
+      box.innerHTML = '<span class="pill err">HTTP ' + status + " · " + escapeHtml(code) + "</span><div style='margin-top:6px;'>" + escapeHtml(msg) + details + "</div>";
+    }
+
+    function escapeHtml(s) {
+      return String(s)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    $("refreshCatalogBtn").onclick = loadCatalog;
+    $("catalogFilter").oninput = renderCatalog;
+    $("generateBtn").onclick = generateUI;
+    $("parseManualBtn").onclick = parseManualProgram;
+    $("toggleCodeBtn").onclick = () => {
+      const w = $("codeViewerWrap");
+      w.style.display = w.style.display === "none" ? "flex" : "none";
+    };
+    $("togglePromptBtn").onclick = () => {
+      const p = $("promptPreview");
+      p.style.display = p.style.display === "none" ? "block" : "none";
+    };
+    $("sampleBtn").onclick = () => {
+      $("programInput").value = [
+        "$filter = \"OPEN\"",
+        "root = Stack([hdr, actionsCard, metricsChart])",
+        "hdr = CardHeader(\"Operational Workbench\")",
+        "actionsCard = Card(\"Quick Actions\", [createBtn, setBtn, stateLabel])",
+        "createBtn = Button(\"Run work_orders.CreateOrder\", @Run(\"work_orders.CreateOrder\", {title: \"Inspect valve\"}))",
+        "setBtn = Button(\"Switch $filter to CLOSED\", @Set($filter, \"CLOSED\"))",
+        "stateLabel = $filter",
+        "metricsChart = Chart([12, 25, 18, 31])"
+      ].join("\n");
+      $("codeViewerWrap").style.display = "flex";
+      parseManualProgram();
+    };
+    $("runDirectBtn").onclick = () => {
+      const tool = ($("runToolInput").value || "").trim();
+      let args = {};
+      try {
+        args = JSON.parse($("runArgsInput").value || "{}");
+      } catch (err) {
+        showRunError(400, { code: "CLIENT_JSON_ERROR", message: err.message });
+        return;
+      }
+      executeRun(tool, args);
+    };
+
+    refreshHealth();
+    loadCatalog();
+  </script>
+</body>
+</html>

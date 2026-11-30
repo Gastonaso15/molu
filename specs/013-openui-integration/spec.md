@@ -1,6 +1,6 @@
 # Spec 013 — Integración OpenUI Desacoplada (Demo para Defensa)
 
-Estado: aprobada (diseño desacoplado acordado el 30-nov-2026)
+Estado: completada (30-nov-2026)
 
 ## Contexto y objetivo
 
@@ -69,12 +69,12 @@ De este modo:
 
 ## Criterios de finalización
 
-- [ ] `pkg/openui` con mapeo ≥ 5 tipos, prompt determinista y ≤ 50% del JSON, parser completo multi-línea/llamadas/acciones, y los 4 tests `*_KnownGap` convertidos en pruebas reales en verde.
-- [ ] Cliente MCP (`stdio` y `streamable-http`) + ejecutor `@Run` con preservación de los 6 códigos de taxonomía tipada (§2.4).
-- [ ] Adaptadores LLM (`Gemini` y `Claude`) cubiertos con tests unitarios (`httptest.Server`) y prueba de integración opt-in con aserciones.
-- [ ] Binario independiente `cmd/openui-demo` con UI web embebida funcional contra un `molu` real.
-- [ ] Cero acoplamiento en `cmd/molu` y paquetes core; `go test -v -race ./...`, `go vet ./...`, `make build` y chequeo de neutralidad en verde.
-- [ ] Diagrama de secuencia `.mmd` y `.pdf` (`docs/diagrams/013-openui-sequence.{mmd,pdf}`) y [MEMORY.md](../../MEMORY.md) actualizados.
+- [x] `pkg/openui` con mapeo ≥ 5 tipos, prompt determinista y ≤ 50% del JSON, parser completo multi-línea/llamadas/acciones, y los 4 tests `*_KnownGap` convertidos en pruebas reales en verde.
+- [x] Cliente MCP (`stdio` y `streamable-http`) + ejecutor `@Run` con preservación de los 6 códigos de taxonomía tipada (§2.4).
+- [x] Adaptadores LLM (`Gemini` y `Claude`) cubiertos con tests unitarios (`httptest.Server`) y prueba de integración opt-in con aserciones.
+- [x] Binario independiente `cmd/openui-demo` con UI web embebida funcional contra un `molu` real.
+- [x] Cero acoplamiento en `cmd/molu` y paquetes core; `go test -v -race ./...`, `go vet ./...`, `make build` y chequeo de neutralidad en verde.
+- [x] Diagrama de secuencia `.mmd` y `.pdf` (`docs/diagrams/013-openui-sequence.{mmd,pdf}`) y [MEMORY.md](../../MEMORY.md) actualizados.
 
 ---
 

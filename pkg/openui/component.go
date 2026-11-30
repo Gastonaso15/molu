@@ -51,8 +51,10 @@ func (c ComponentType) String() string {
 
 // ComponentDef es la definición de un componente OpenUI que mapea a una ToolCandidate.
 type ComponentDef struct {
-	// Name es el nombre del componente en OpenUI Lang (usa camelCase si tiene namespace).
+	// Name es el identificador único del componente en OpenUI Lang (PascalCase sin puntos).
 	Name string
+	// ToolName es el nombre exacto de la herramienta MCP para invocar con @Run.
+	ToolName string
 	// Type es el tipo categoría del componente.
 	Type ComponentType
 	// Props son las propiedades mapeadas desde el inputSchema de la herramienta.
@@ -97,76 +99,98 @@ func (cl *ComponentLibrary) SortComponents() {
 }
 
 // GenerateSystemPrompt genera el system prompt de OpenUI Lang a partir de la librería de componentes.
-// Este prompt puede ser usado como system prompt para cualquier modelo LLM para que responda
-// en formato OpenUI Lang.
+// La salida es determinista y compacta (firmas tipadas abreviadas en lugar de JSON Schema completo).
 func (cl *ComponentLibrary) GenerateSystemPrompt() string {
 	var sb strings.Builder
 
-	sb.WriteString("You are an AI assistant that generates OpenUI Lang, a compact streaming-first language for generating user interfaces.\n")
-	sb.WriteString("Generate ONE program that describes a user interface using the component library below.\n")
-	sb.WriteString("Each line is an assignment: identifier = Expression\n")
-	sb.WriteString("The entry point MUST be the statement named 'root'.\n\n")
+	sb.WriteString("You are an AI assistant that generates OpenUI Lang, a compact streaming-first UI language.\n")
+	sb.WriteString("Each line is an assignment: identifier = Expression. Entry point MUST be 'root'.\n\n")
 
 	sb.WriteString("## Component Library ##\n\n")
 
-	// Escribir funciones
 	if len(cl.Functions) > 0 {
 		sb.WriteString("-- Functions --\n")
-		for name, def := range cl.Functions {
-			sb.WriteString(fmt.Sprintf("%s(%s)\n", name, formatFunctionParams(def)))
+		fnNames := make([]string, 0, len(cl.Functions))
+		for name := range cl.Functions {
+			fnNames = append(fnNames, name)
+		}
+		sort.Strings(fnNames)
+		for _, name := range fnNames {
+			sb.WriteString(fmt.Sprintf("%s(%s)\n", name, formatFunctionParams(cl.Functions[name])))
 		}
 		sb.WriteString("\n")
 	}
 
-	// Escribir acciones
 	if len(cl.Actions) > 0 {
 		sb.WriteString("-- Actions --\n")
-		for _, action := range cl.Actions {
-			sb.WriteString(fmt.Sprintf("%s\n", action))
-		}
-		sb.WriteString("\n")
+		sb.WriteString(strings.Join(cl.Actions, ", "))
+		sb.WriteString("\n\n")
 	}
 
-	// Escribir componentes
 	sb.WriteString("-- Components --\n")
 	for _, comp := range cl.Components {
-		sb.WriteString(fmt.Sprintf("%s: %s\n", comp.Name, comp.Description))
-		sb.WriteString(fmt.Sprintf("  inputSchema: %s\n", formatSchema(comp.Props)))
-		if len(comp.Actions) > 0 {
-			sb.WriteString(fmt.Sprintf("  actions: %s\n", strings.Join(comp.Actions, ", ")))
+		toolName := comp.ToolName
+		if toolName == "" {
+			toolName = comp.Name
+		}
+		params := formatSchema(comp.Props)
+		desc := truncateSummary(comp.Description, 100)
+		if desc != "" {
+			sb.WriteString(fmt.Sprintf("%s[%s] @Run(%q%s): %s\n", comp.Name, comp.Type.String(), toolName, formatParamSuffix(params), desc))
+		} else {
+			sb.WriteString(fmt.Sprintf("%s[%s] @Run(%q%s)\n", comp.Name, comp.Type.String(), toolName, formatParamSuffix(params)))
 		}
 	}
 	sb.WriteString("\n")
 
-	// Escribir variable declarations placeholder
 	sb.WriteString("-- Reactive Variables --\n")
 	sb.WriteString("$title = \"\"\n")
 	sb.WriteString("$priority = \"medium\"\n\n")
 
-	// Instrucciones para el modelo
 	sb.WriteString("-- Instructions --\n")
-	sb.WriteString("Generate a root component that composes the available components based on the user request.\n")
-	sb.WriteString("Use $variables for reactive state, @Run for tool execution, @Set/@Reset for state management.\n")
-	sb.WriteString("Keep the output compact and streaming-friendly.\n\n")
-
-	sb.WriteString("Example format:\n")
-	sb.WriteString(`root = Stack([header, form, tbl])
+	sb.WriteString("Compose 'root' using Stack/Card/Table/Form/Chart, $variables, @Run, @Set and @Reset.\n")
+	sb.WriteString(`Example:
+root = Stack([header, form, tbl])
 header = CardHeader("User Tools")
-form = Form("search", submitBtn, [...])
-tbl = Table([Col("Title", tickets.rows.title), Col("Priority", tickets.rows.priority)])
+form = Form("search", submitBtn, [])
+tbl = Table([Col("Title", rows.title), Col("Priority", rows.priority)])
 `)
 	sb.WriteString("\n-- End Library --\n")
 
 	return sb.String()
 }
 
-// formatFunctionParams formatea los parámetros de una función a partir de un mapa.
+func formatParamSuffix(params string) string {
+	if params == "" || params == "{}" {
+		return ""
+	}
+	return ", " + params
+}
+
+func truncateSummary(s string, maxRunes int) string {
+	s = strings.Join(strings.Fields(strings.TrimSpace(s)), " ")
+	if maxRunes <= 0 {
+		return s
+	}
+	runes := []rune(s)
+	if len(runes) <= maxRunes {
+		return s
+	}
+	return string(runes[:maxRunes-3]) + "..."
+}
+
+// formatFunctionParams formatea deterministamente los parámetros de una función.
 func formatFunctionParams(def any) string {
 	switch v := def.(type) {
 	case map[string]any:
-		var params []string
-		for k, v := range v {
-			params = append(params, fmt.Sprintf("%s: %v", k, v))
+		keys := make([]string, 0, len(v))
+		for k := range v {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		params := make([]string, 0, len(keys))
+		for _, k := range keys {
+			params = append(params, fmt.Sprintf("%s: %v", k, v[k]))
 		}
 		return strings.Join(params, ", ")
 	case string:
@@ -176,118 +200,222 @@ func formatFunctionParams(def any) string {
 	}
 }
 
-// formatSchema formatea un mapa JSON Schema a una representación de string.
+// formatSchema formatea un JSON Schema o mapa de propiedades en una firma tipada compacta.
 func formatSchema(props map[string]any) string {
 	if len(props) == 0 {
 		return "{}"
 	}
-	var keys []string
+	if rawProps, ok := props["properties"].(map[string]any); ok {
+		if len(rawProps) == 0 {
+			return "{}"
+		}
+		req := requiredSet(props["required"])
+		keys := make([]string, 0, len(rawProps))
+		for k := range rawProps {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		parts := make([]string, 0, len(keys))
+		for _, k := range keys {
+			mark := ""
+			if req[k] {
+				mark = "!"
+			}
+			parts = append(parts, fmt.Sprintf("%s:%s%s", k, shortSchemaType(rawProps[k]), mark))
+		}
+		return strings.Join(parts, ", ")
+	}
+
+	keys := make([]string, 0, len(props))
 	for k := range props {
+		if k == "type" || k == "required" || k == "additionalProperties" {
+			continue
+		}
 		keys = append(keys, k)
 	}
-	sort.Strings(keys)
-	var parts []string
-	for _, k := range keys {
-		v := props[k]
-		parts = append(parts, fmt.Sprintf("%s: %v", k, v))
+	if len(keys) == 0 {
+		return "{}"
 	}
-	return "{" + strings.Join(parts, ", ") + "}"
+	sort.Strings(keys)
+	parts := make([]string, 0, len(keys))
+	for _, k := range keys {
+		parts = append(parts, fmt.Sprintf("%s:%s", k, shortSchemaType(props[k])))
+	}
+	return strings.Join(parts, ", ")
+}
+
+func requiredSet(v any) map[string]bool {
+	out := map[string]bool{}
+	switch req := v.(type) {
+	case []string:
+		for _, r := range req {
+			out[r] = true
+		}
+	case []any:
+		for _, r := range req {
+			if s, ok := r.(string); ok {
+				out[s] = true
+			}
+		}
+	}
+	return out
+}
+
+func shortSchemaType(v any) string {
+	switch t := v.(type) {
+	case string:
+		return abbreviateType(t)
+	case map[string]any:
+		if s, ok := t["type"].(string); ok {
+			return abbreviateType(s)
+		}
+	}
+	return "any"
+}
+
+func abbreviateType(t string) string {
+	switch strings.ToLower(strings.TrimSpace(t)) {
+	case "string":
+		return "str"
+	case "integer":
+		return "int"
+	case "number":
+		return "num"
+	case "boolean":
+		return "bool"
+	case "object":
+		return "obj"
+	case "array":
+		return "arr"
+	case "":
+		return "any"
+	default:
+		return t
+	}
 }
 
 // MapToolCandidateToComponent mapea un ToolCandidate de molu a una ComponentDef de OpenUI.
-// Este es el corazón del mapping entre el dominio de Molu y el lenguaje OpenUI Lang.
+// Extrae el verbo real tras el namespace (si existe) para clasificar en Query, Mutation,
+// Table, Card, Chart o Generic, conservando un Name OpenUI único y el ToolName MCP exacto.
 func MapToolCandidateToComponent(tc ToolCandidate) ComponentDef {
-	// Determinar el tipo de componente basado en el nombre y características de la herramienta
-	var compType ComponentType
-	var name string
-	var description string
-	var props map[string]any
+	compType := classifyComponentType(tc.Name)
+	name := toOpenUIComponentName(tc.Name)
 
-	// Usar el nombre directamente; si tiene namespace, mantener la convención
-	name = tc.Name
-	description = tc.Description
-
-	// Determinar tipo basado en el nombre de la herramienta
-	lowerName := strings.ToLower(tc.Name)
-	isPrimitive := tc.Primitive
-
-	// Mapeo heurístico basado en patrones de nombre
-	if isPrimitive {
-		// Primitivos genéricos mapean a componentes genéricos
-		compType = ComponentGeneric
-		// Ajustar nombre para OpenUI Lang (minúscula camelCase)
-		name = toCamelCase(lowerName)
-	} else if strings.HasPrefix(lowerName, "query") || strings.HasPrefix(lowerName, "list") || strings.HasPrefix(lowerName, "get") {
-		// Consultas mapean a Query
-		compType = ComponentQuery
-		name = "Query"
-	} else if strings.HasPrefix(lowerName, "create") || strings.HasPrefix(lowerName, "save") || strings.HasPrefix(lowerName, "add") || strings.HasPrefix(lowerName, "post") {
-		// Mutaciones mapean a Mutation
-		compType = ComponentMutation
-		name = "Mutation"
-	} else if strings.HasPrefix(lowerName, "chart") || strings.HasPrefix(lowerName, "graph") || strings.HasPrefix(lowerName, "dashboard") {
-		// Charts mapean a Chart
-		compType = ComponentChart
-		name = "Chart"
-	} else if strings.HasPrefix(lowerName, "table") || strings.HasPrefix(lowerName, "grid") || strings.HasPrefix(lowerName, "list") {
-		// Tablas mapean a Table
-		compType = ComponentTable
-		name = "Table"
-	} else {
-		// Por defecto, componente genérico
-		compType = ComponentGeneric
-		name = toCamelCase(lowerName)
-	}
-
-	// Mapear el inputSchema a props
+	props := make(map[string]any)
 	if tc.InputSchema != nil {
 		props = tc.InputSchema
-	} else {
-		props = make(map[string]any)
 	}
 
-	// Determinar acciones basadas en el tipo
 	var actions []string
 	switch compType {
-	case ComponentQuery:
+	case ComponentQuery, ComponentTable, ComponentCard, ComponentChart:
 		actions = []string{"@Run"}
 	case ComponentMutation:
 		actions = []string{"@Run", "@Reset"}
-	case ComponentGeneric:
-		actions = []string{"@Run", "@Set", "@Reset"}
 	default:
-		actions = []string{"@Run"}
+		actions = []string{"@Run", "@Set", "@Reset"}
 	}
 
 	return ComponentDef{
-		Name:      name,
-		Type:      compType,
-		Props:     props,
-		Actions:   actions,
-		Description: description,
+		Name:        name,
+		ToolName:    tc.Name,
+		Type:        compType,
+		Props:       props,
+		Actions:     actions,
+		Description: tc.Description,
 	}
 }
 
-// toCamelCase convierte una string minúscula a camelCase.
-func toCamelCase(s string) string {
-	s = strings.TrimSpace(s)
-	if s == "" {
-		return s
+var componentVerbRules = []struct {
+	typ      ComponentType
+	prefixes []string
+	exact    []string
+}{
+	{
+		typ:      ComponentChart,
+		prefixes: []string{"chart", "graph", "metric", "report", "dashboard", "stats"},
+	},
+	{
+		typ:      ComponentTable,
+		prefixes: []string{"list", "table", "grid", "search", "find"},
+		exact:    []string{"machine_history"},
+	},
+	{
+		typ:      ComponentCard,
+		prefixes: []string{"get", "card", "detail"},
+		exact:    []string{"describe", "machine_state"},
+	},
+	{
+		typ:      ComponentQuery,
+		prefixes: []string{"query", "check", "openings"},
+		exact:    []string{"cal_check", "cal_openings"},
+	},
+	{
+		typ:      ComponentMutation,
+		prefixes: []string{"create", "update", "save", "add", "post", "advance", "claim", "assign", "register", "record", "settle", "publish", "set", "execute", "confirm"},
+		exact:    []string{"walk", "cal_propose", "cal_confirm"},
+	},
+}
+
+func classifyComponentType(toolName string) ComponentType {
+	op := toolName
+	if idx := strings.LastIndexByte(toolName, '.'); idx >= 0 {
+		op = toolName[idx+1:]
 	}
-	// Capitalizar primera letra
-	result := strings.ToUpper(s[:1]) + s[1:]
-	return result
+	lowerOp := strings.ToLower(strings.TrimSpace(op))
+
+	for _, rule := range componentVerbRules {
+		for _, ex := range rule.exact {
+			if lowerOp == ex {
+				return rule.typ
+			}
+		}
+		for _, p := range rule.prefixes {
+			if strings.HasPrefix(lowerOp, p) {
+				return rule.typ
+			}
+		}
+	}
+	if strings.Contains(lowerOp, "history") {
+		return ComponentTable
+	}
+	return ComponentGeneric
+}
+
+// toOpenUIComponentName convierte un identificador MCP (con o sin namespace/guiones bajos)
+// a un identificador PascalCase válido en OpenUI Lang sin perder diferenciación.
+func toOpenUIComponentName(raw string) string {
+	parts := strings.FieldsFunc(strings.TrimSpace(raw), func(r rune) bool {
+		return r == '.' || r == '_' || r == '-' || r == ' '
+	})
+	if len(parts) == 0 {
+		return ""
+	}
+	var sb strings.Builder
+	for _, part := range parts {
+		if part == "" {
+			continue
+		}
+		sb.WriteString(strings.ToUpper(part[:1]) + part[1:])
+	}
+	return sb.String()
 }
 
 // MapCatalogToLibrary toma un slice de ToolCandidate y devuelve un ComponentLibrary
-// con todas las herramientas mapeadas a componentes OpenUI.
+// con todas las herramientas mapeadas a componentes OpenUI con nombres únicos.
 func MapCatalogToLibrary(candidates []ToolCandidate) *ComponentLibrary {
 	cl := NewComponentLibrary()
 	cl.Root = "root"
 
-	// Mapear cada herramienta a un componente
+	usedNames := make(map[string]int, len(candidates))
 	for _, tc := range candidates {
 		comp := MapToolCandidateToComponent(tc)
+		if comp.Name != "" {
+			if count := usedNames[comp.Name]; count > 0 {
+				comp.Name = fmt.Sprintf("%s_%d", comp.Name, count+1)
+			}
+			usedNames[comp.Name]++
+		}
 		cl.AddComponent(comp)
 	}
 
@@ -296,10 +424,10 @@ func MapCatalogToLibrary(candidates []ToolCandidate) *ComponentLibrary {
 
 	// Agregar algunas funciones y acciones comunes
 	cl.Functions = map[string]any{
-		"Count": map[string]any{"of": "rows"},
-		"Sum":   map[string]any{"of": "numericField"},
+		"Count":  map[string]any{"of": "rows"},
+		"Sum":    map[string]any{"of": "numericField"},
 		"Filter": map[string]any{"on": "field", "where": "condition"},
-		"Each":  map[string]any{"over": "list"},
+		"Each":   map[string]any{"over": "list"},
 	}
 	cl.Actions = []string{"@Run", "@Set", "@Reset", "@ToAssistant"}
 

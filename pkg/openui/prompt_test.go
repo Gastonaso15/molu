@@ -1,6 +1,7 @@
 package openui
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -86,20 +87,38 @@ func TestMapCatalogToLibrary_SortedAndComplete(t *testing.T) {
 
 func TestMapToolCandidateToComponent(t *testing.T) {
 	prim := MapToolCandidateToComponent(ToolCandidate{Name: "walk", Description: "d", Primitive: true})
-	if prim.Type != ComponentGeneric || prim.Name != "Walk" {
-		t.Errorf("primitivo: %+v", prim)
+	if prim.Type != ComponentMutation || prim.Name != "Walk" || prim.ToolName != "walk" {
+		t.Errorf("primitivo walk: %+v", prim)
 	}
 	for _, c := range []struct {
-		name string
-		typ  ComponentType
+		name     string
+		typ      ComponentType
+		wantName string
 	}{
-		{"getThing", ComponentQuery}, {"queryThing", ComponentQuery},
-		{"createThing", ComponentMutation}, {"saveThing", ComponentMutation}, {"addThing", ComponentMutation},
-		{"chartThing", ComponentChart}, {"dashboardThing", ComponentChart},
-		{"unknownThing", ComponentGeneric},
+		{"getThing", ComponentCard, "GetThing"},
+		{"describe", ComponentCard, "Describe"},
+		{"machine_state", ComponentCard, "MachineState"},
+		{"queryThing", ComponentQuery, "QueryThing"},
+		{"cal_check", ComponentQuery, "CalCheck"},
+		{"cal_openings", ComponentQuery, "CalOpenings"},
+		{"list", ComponentTable, "List"},
+		{"machine_history", ComponentTable, "MachineHistory"},
+		{"createThing", ComponentMutation, "CreateThing"},
+		{"saveThing", ComponentMutation, "SaveThing"},
+		{"addThing", ComponentMutation, "AddThing"},
+		{"chartThing", ComponentChart, "ChartThing"},
+		{"dashboardThing", ComponentChart, "DashboardThing"},
+		{"unknownThing", ComponentGeneric, "UnknownThing"},
 	} {
-		if got := MapToolCandidateToComponent(ToolCandidate{Name: c.name, Description: "d"}); got.Type != c.typ {
-			t.Errorf("%s -> %s, want %s", c.name, got.Type, c.typ)
+		got := MapToolCandidateToComponent(ToolCandidate{Name: c.name, Description: "d"})
+		if got.Type != c.typ {
+			t.Errorf("%s -> type %s, want %s", c.name, got.Type, c.typ)
+		}
+		if got.Name != c.wantName {
+			t.Errorf("%s -> Name %q, want %q", c.name, got.Name, c.wantName)
+		}
+		if got.ToolName != c.name {
+			t.Errorf("%s -> ToolName %q, want %q", c.name, got.ToolName, c.name)
 		}
 	}
 	// El esquema de entrada pasa como propiedades; sin esquema, propiedades vacías (no nil).
@@ -152,19 +171,143 @@ func TestGeneratePrompt_Concurrent(t *testing.T) {
 	}
 }
 
-// Brechas conocidas de la spec 013 (hallazgos del 26-nov-2026). Se omiten con el motivo a la vista
-// y pasan a ser pruebas reales cuando se corrijan.
-func TestGeneratePrompt_Deterministic_KnownGap(t *testing.T) {
+func TestGeneratePrompt_Deterministic(t *testing.T) {
 	a := GeneratePrompt(PromptOptions{Tools: sampleCatalog(), ToolCalls: true, Bindings: true})
-	for i := 0; i < 30; i++ {
-		if GeneratePrompt(PromptOptions{Tools: sampleCatalog(), ToolCalls: true, Bindings: true}) != a {
-			t.Skip("brecha conocida: el prompt no es determinista (se recorre un mapa de funciones sin ordenar)")
+	for i := 0; i < 50; i++ {
+		if got := GeneratePrompt(PromptOptions{Tools: sampleCatalog(), ToolCalls: true, Bindings: true}); got != a {
+			t.Fatalf("iteration %d: prompt is not deterministic", i)
 		}
 	}
 }
 
-func TestMapToolCandidateToComponent_NamespacedVerbs_KnownGap(t *testing.T) {
-	if got := MapToolCandidateToComponent(ToolCandidate{Name: "orders.CreateOrder", Namespace: "orders"}); got.Type == ComponentGeneric {
-		t.Skip("brecha conocida: con namespace el prefijo del nombre oculta el verbo (create, list...), todo sale Generic")
+func realistic49ToolCatalog() []ToolCandidate {
+	catalog := make([]ToolCandidate, 0, 49)
+	schemaObj := func(fields ...string) map[string]any {
+		props := map[string]any{}
+		for _, f := range fields {
+			props[f] = map[string]any{
+				"type":        "string",
+				"description": "Detailed operational field description for " + f + " used during schema validation and agent guidance.",
+			}
+		}
+		return map[string]any{
+			"type":                 "object",
+			"properties":           props,
+			"required":             fields[:1],
+			"additionalProperties": false,
+		}
+	}
+	verbs := []string{"Create", "Get", "List", "Update", "Advance", "Claim", "Assign"}
+	for i := 0; i < 49; i++ {
+		ns := "work_orders"
+		if i < 13 {
+			ns = ""
+		} else if i >= 46 {
+			ns = "issues"
+		}
+		name := verbs[i%len(verbs)] + "Resource" + string(rune('A'+i%26))
+		if ns != "" {
+			name = ns + "." + name
+		}
+		catalog = append(catalog, ToolCandidate{
+			Name:        name,
+			Namespace:   ns,
+			Primitive:   ns == "",
+			Description: "Execute domain operation " + name + " against the operational substrate with full FSM guard enforcement and typed error reporting for agents.",
+			InputSchema: schemaObj("id", "title", "status", "notes", "payload"),
+		})
+	}
+	return catalog
+}
+
+func TestGeneratePrompt_CompactSizeAndSignatures(t *testing.T) {
+	cat := realistic49ToolCatalog()
+	jsonBytes, err := json.Marshal(cat)
+	if err != nil {
+		t.Fatalf("json.Marshal: %v", err)
+	}
+	prompt := GeneratePrompt(PromptOptions{Tools: cat, ToolCalls: true, Bindings: true})
+
+	ratio := float64(len(prompt)) / float64(len(jsonBytes))
+	if len(prompt) > len(jsonBytes)/2 {
+		t.Fatalf("prompt size %d bytes exceeds 50%% of equivalent JSON %d bytes (ratio=%.1f%%)", len(prompt), len(jsonBytes), ratio*100)
+	}
+	if !strings.Contains(prompt, "work_orders.CreateResource") || !strings.Contains(prompt, "id:str!") {
+		t.Errorf("expected compact signature with exact ToolName and required marker id:str! in prompt:\n%s", prompt[:min(len(prompt), 1200)])
+	}
+}
+
+func TestMapToolCandidateToComponent_NamespacedVerbs(t *testing.T) {
+	cases := []struct {
+		tool     ToolCandidate
+		wantType ComponentType
+		wantName string
+	}{
+		{ToolCandidate{Name: "work_orders.CreateOrder", Namespace: "work_orders"}, ComponentMutation, "WorkOrdersCreateOrder"},
+		{ToolCandidate{Name: "work_orders.AdvanceOrder", Namespace: "work_orders"}, ComponentMutation, "WorkOrdersAdvanceOrder"},
+		{ToolCandidate{Name: "work_orders.ClaimOrder", Namespace: "work_orders"}, ComponentMutation, "WorkOrdersClaimOrder"},
+		{ToolCandidate{Name: "work_orders.ListOrders", Namespace: "work_orders"}, ComponentTable, "WorkOrdersListOrders"},
+		{ToolCandidate{Name: "work_orders.GetOrder", Namespace: "work_orders"}, ComponentCard, "WorkOrdersGetOrder"},
+		{ToolCandidate{Name: "issues.CreateIssue", Namespace: "issues"}, ComponentMutation, "IssuesCreateIssue"},
+		{ToolCandidate{Name: "issues.GetIssue", Namespace: "issues"}, ComponentCard, "IssuesGetIssue"},
+		{ToolCandidate{Name: "analytics.ReportDowntime", Namespace: "analytics"}, ComponentChart, "AnalyticsReportDowntime"},
+		{ToolCandidate{Name: "query", Primitive: true}, ComponentQuery, "Query"},
+		{ToolCandidate{Name: "molu_help", Primitive: true}, ComponentGeneric, "MoluHelp"},
+	}
+	for _, tc := range cases {
+		got := MapToolCandidateToComponent(tc.tool)
+		if got.Type != tc.wantType {
+			t.Errorf("%s: got type %s, want %s", tc.tool.Name, got.Type, tc.wantType)
+		}
+		if got.Name != tc.wantName {
+			t.Errorf("%s: got Name %q, want %q", tc.tool.Name, got.Name, tc.wantName)
+		}
+		if got.ToolName != tc.tool.Name {
+			t.Errorf("%s: got ToolName %q, want %q", tc.tool.Name, got.ToolName, tc.tool.Name)
+		}
+	}
+}
+
+func TestMapCatalogToLibrary_AtLeastFiveTypesAndUniqueNames(t *testing.T) {
+	catalog := []ToolCandidate{
+		{Name: "describe", Primitive: true},
+		{Name: "get", Primitive: true},
+		{Name: "list", Primitive: true},
+		{Name: "create", Primitive: true},
+		{Name: "query", Primitive: true},
+		{Name: "walk", Primitive: true},
+		{Name: "machine_state", Primitive: true},
+		{Name: "machine_history", Primitive: true},
+		{Name: "cal_check", Primitive: true},
+		{Name: "molu_help", Primitive: true},
+		{Name: "work_orders.CreateOrder", Namespace: "work_orders"},
+		{Name: "work_orders.GetOrder", Namespace: "work_orders"},
+		{Name: "work_orders.ListOrders", Namespace: "work_orders"},
+		{Name: "work_orders.AdvanceOrder", Namespace: "work_orders"},
+		{Name: "issues.CreateIssue", Namespace: "issues"},
+		{Name: "issues.GetIssue", Namespace: "issues"},
+		{Name: "analytics.ChartMetrics", Namespace: "analytics"},
+	}
+	cl := MapCatalogToLibrary(catalog)
+	if len(cl.Components) != len(catalog) {
+		t.Fatalf("got %d components, want %d", len(cl.Components), len(catalog))
+	}
+
+	typesSeen := map[ComponentType]bool{}
+	namesSeen := map[string]bool{}
+	toolsSeen := map[string]bool{}
+	for _, c := range cl.Components {
+		typesSeen[c.Type] = true
+		if namesSeen[c.Name] {
+			t.Errorf("duplicate component Name %q", c.Name)
+		}
+		namesSeen[c.Name] = true
+		if toolsSeen[c.ToolName] {
+			t.Errorf("duplicate ToolName %q", c.ToolName)
+		}
+		toolsSeen[c.ToolName] = true
+	}
+	if len(typesSeen) < 5 {
+		t.Errorf("expected at least 5 distinct component types, got %d (%v)", len(typesSeen), typesSeen)
 	}
 }

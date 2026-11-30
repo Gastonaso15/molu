@@ -1,0 +1,48 @@
+sequenceDiagram
+    autonumber
+    participant User as Tribunal (Navegador)
+    participant Demo as cmd/openui-demo (:8095)
+    participant Client as openui.MCPCaller (stdio / HTTP)
+    participant Molu as molu (Frontal MCP sin acoplamiento)
+    participant LLM as GeminiClient / ClaudeClient
+    participant Xolu as Hub (RPI) + Publicadores + xolu
+
+    Note over User,Xolu: Fase 1: Descubrimiento de superficie admitida (Eje 1 · RPI) y prompt compacto
+    User->>Demo: GET / (UI embebida go:embed) + selecciona tenant/roles
+    Demo->>Client: FetchCatalog(ctx, tenant, roles)
+    Client->>Molu: tools/list {tenant, roles}
+    Molu->>Xolu: Admit + Score (RPI) + Primitivos base
+    Xolu-->>Molu: Catálogo filtrado por tenant/roles
+    Molu-->>Client: []ToolCandidate admitidas
+    Client-->>Demo: Catalog + MapCatalogToLibrary (>= 5 tipos)
+    Demo->>Demo: GeneratePrompt (determinista, <= 50% JSON)
+    Demo-->>User: Renderiza catálogo admitido y métrica Prompt / JSON
+
+    Note over User,LLM: Fase 2: Generación y parseo OpenUI Lang (con fallback manual /api/parse)
+    User->>Demo: POST /api/generate {tenant, roles, query}
+    alt LLM configurado (GEMINI_API_KEY / ANTHROPIC_API_KEY / OLLAMA)
+        Demo->>LLM: Generate(ctx, systemPrompt, query)
+        LLM-->>Demo: Programa OpenUI Lang (+ StripCodeFences)
+        Demo->>Demo: openui.Parse(programa) -> ElementNode tree + Actions
+        Demo-->>User: 200 OK {root, program, parse_errors}
+    else Sin credenciales LLM
+        Demo-->>User: 503 LLM_NOT_CONFIGURED (modo manual /api/parse y @Run activo)
+    end
+    User->>User: Render interactivo (Stack, Card, Table, Form, Chart SVG, @Set/@Reset)
+
+    Note over User,Xolu: Fase 3: Ejecución @Run desde UI (Eje 2 · Bridge/FSM y Taxonomía §2.4)
+    User->>Demo: POST /api/run {tenant, roles, tool, args}
+    Demo->>Client: ExecuteAction(@Run(tool, args))
+    Client->>Molu: tools/call {name, arguments, tenant, roles}
+    Molu->>Xolu: Eje 1 (Scope) + Eje 2 (FSM walk / ExecutionBridge)
+    alt Éxito
+        Xolu-->>Molu: Payload JSON
+        Molu-->>Client: CallToolResult ok
+        Client-->>Demo: Result interface{}
+        Demo-->>User: 200 OK {ok: true, result}
+    else Rechazo tipado §2.4 (preservado verbatim)
+        Xolu-->>Molu: NOT_OFFERED | NOT_FOUND | EMPTY | INVALID_TRANSITION | CONTRACT_VIOLATION | SUBSTRATE_UNAVAILABLE
+        Molu-->>Client: isError: true + *taxonomy.TypedError
+        Client-->>Demo: *taxonomy.TypedError verbatim
+        Demo-->>User: 403/404/200/409/422/503 {ok: false, typed_error}
+    end

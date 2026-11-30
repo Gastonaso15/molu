@@ -1,4 +1,4 @@
-.PHONY: all build test coverage clean run-molu inspector xolu-up xolu-down
+.PHONY: all build build-openui-demo test coverage clean run-molu inspector xolu-up xolu-down
 
 XOLU_URL ?= http://localhost:9090
 HUB_URL ?= http://localhost:8091
@@ -14,6 +14,10 @@ build:
 	go build -o bin/hub ./cmd/hub
 	go build -o bin/publisher-orders ./cmd/publisher-orders
 	go build -o bin/publisher-issues ./cmd/publisher-issues
+
+build-openui-demo:
+	@mkdir -p bin
+	go build -o bin/openui-demo ./cmd/openui-demo
 
 test:
 	go test -v -race ./...
