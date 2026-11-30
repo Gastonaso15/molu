@@ -205,3 +205,90 @@ func e2eToolFailure(t *testing.T, resp map[string]interface{}) map[string]interf
 	}
 	return data
 }
+
+func TestServer_E2E_Stdio_CreateUpdateValidationFailed(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case r.Method == "POST" && r.URL.Path == "/api/v1/assets":
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"details":["brand_id: expected number, got string"],"error":{"code":"XOLU-VL001","message":"Validation failed","status":400}}`))
+		case r.Method == "PATCH" && r.URL.Path == "/api/v1/assets/1":
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"details":["status: must be one of [active maintenance retired]"],"error":{"code":"XOLU-VL001","message":"Validation failed","status":400}}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer ts.Close()
+
+	srv := NewServer(ServerConfig{
+		Executor: xolu.NewHTTPXoluClient(ts.URL, 2*time.Second),
+	})
+
+	stdinReader, stdinWriter := io.Pipe()
+	stdoutReader, stdoutWriter := io.Pipe()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	go func() {
+		_ = srv.Serve(ctx, stdinReader, stdoutWriter)
+	}()
+
+	linesCh := make(chan string, 10)
+	go func() {
+		s := bufio.NewScanner(stdoutReader)
+		for s.Scan() {
+			linesCh <- s.Text()
+		}
+		close(linesCh)
+	}()
+
+	send := func(req string) map[string]interface{} {
+		if _, err := stdinWriter.Write([]byte(req + "\n")); err != nil {
+			t.Fatalf("write stdin: %v", err)
+		}
+		select {
+		case line := <-linesCh:
+			var resp map[string]interface{}
+			if err := json.Unmarshal([]byte(line), &resp); err != nil {
+				t.Fatalf("unmarshal response %q: %v", line, err)
+			}
+			return resp
+		case <-time.After(2 * time.Second):
+			t.Fatalf("timeout waiting response for %s", req)
+			return nil
+		}
+	}
+
+	// create -> CONTRACT_VIOLATION with details.fields=["brand_id"]
+	createResp := send(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"create","arguments":{"entity_type":"assets","data":{"brand_id":"abc"}}}}`)
+	errData := e2eToolFailure(t, createResp)
+	if errData["code"] != string(taxonomy.PrefixMolu+taxonomy.CodeContractViolation) {
+		t.Fatalf("create: expected CONTRACT_VIOLATION, got %v", errData["code"])
+	}
+	details, _ := errData["details"].(map[string]interface{})
+	fields, _ := details["fields"].([]interface{})
+	if len(fields) != 1 || fields[0] != "brand_id" {
+		t.Fatalf("create: expected details.fields=[brand_id], got %v", details["fields"])
+	}
+	if _, hasTenant := details["tenant"]; !hasTenant {
+		t.Fatalf("create: expected tenant key in details, got %v", details)
+	}
+
+	// update -> CONTRACT_VIOLATION with details.fields=["status"]
+	updateResp := send(`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"update","arguments":{"entity_type":"assets","id":1,"changes":{"status":"broken"}}}}`)
+	errData = e2eToolFailure(t, updateResp)
+	if errData["code"] != string(taxonomy.PrefixMolu+taxonomy.CodeContractViolation) {
+		t.Fatalf("update: expected CONTRACT_VIOLATION, got %v", errData["code"])
+	}
+	details, _ = errData["details"].(map[string]interface{})
+	fields, _ = details["fields"].([]interface{})
+	if len(fields) != 1 || fields[0] != "status" {
+		t.Fatalf("update: expected details.fields=[status], got %v", details["fields"])
+	}
+
+	cancel()
+	_ = stdinWriter.Close()
+	_ = stdoutWriter.Close()
+}

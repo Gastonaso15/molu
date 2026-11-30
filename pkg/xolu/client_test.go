@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/Gastonaso15/molu/pkg/taxonomy"
+	"github.com/Gastonaso15/molu/pkg/telemetry"
 )
 
 func TestHTTPXoluClient_Execute_Entities(t *testing.T) {
@@ -419,5 +420,143 @@ func TestHTTPXoluClient_Execute_ListRejectsFilterOnPaginationKeys(t *testing.T) 
 	}
 	if len(requests) != 0 {
 		t.Fatalf("xolu must not be called, got %v", requests)
+	}
+}
+
+func TestHTTPXoluClient_Execute_ValidationFailed_VL001(t *testing.T) {
+	cases := []struct {
+		name           string
+		primitive      string
+		args           map[string]interface{}
+		tenant         string
+		status         int
+		body           string
+		wantCode       string
+		wantFields     []string
+		wantVerbatimIn string
+	}{
+		{
+			name:      "create XOLU-VL001 single field",
+			primitive: "create",
+			args:      map[string]interface{}{"entity_type": "assets", "data": map[string]interface{}{"brand_id": "abc"}},
+			tenant:    "tenant-1",
+			status:    http.StatusBadRequest,
+			body:      `{"details":["brand_id: expected number, got string"],"error":{"code":"XOLU-VL001","message":"Validation failed","status":400}}`,
+			wantCode:  taxonomy.PrefixMolu + string(taxonomy.CodeContractViolation),
+			wantFields: []string{"brand_id"},
+			wantVerbatimIn: "brand_id: expected number, got string",
+		},
+		{
+			name:      "update XOLU-VL001 multiple and nested fields deduplicated",
+			primitive: "update",
+			args:      map[string]interface{}{"entity_type": "assets", "id": 1, "changes": map[string]interface{}{"brand_id": "abc"}},
+			tenant:    "",
+			status:    http.StatusBadRequest,
+			body:      `{"details":["brand_id: expected number, got string","address.zip: expected string, got number","items[0].qty: expected number, got string","brand_id: must be > 0"],"error":{"code":"XOLU-VL001","message":"Validation failed","status":400}}`,
+			wantCode:  taxonomy.PrefixMolu + string(taxonomy.CodeContractViolation),
+			wantFields: []string{"brand_id", "address.zip", "items[0].qty"},
+			wantVerbatimIn: "address.zip: expected string, got number",
+		},
+		{
+			name:      "XOLU-VL001 unrecognized string details does not fail conversion",
+			primitive: "create",
+			args:      map[string]interface{}{"entity_type": "assets", "data": map[string]interface{}{}},
+			tenant:    "acme",
+			status:    http.StatusBadRequest,
+			body:      `{"details":"unexpected plain string detail","error":{"code":"XOLU-VL001","message":"Validation failed","status":400}}`,
+			wantCode:  taxonomy.PrefixMolu + string(taxonomy.CodeContractViolation),
+			wantFields: []string{},
+			wantVerbatimIn: "unexpected plain string detail",
+		},
+		{
+			name:      "XOLU-VL001 unrecognized object details does not fail conversion",
+			primitive: "update",
+			args:      map[string]interface{}{"entity_type": "assets", "id": 2, "changes": map[string]interface{}{}},
+			tenant:    "acme",
+			status:    http.StatusBadRequest,
+			body:      `{"details":{"raw":"object shape"},"error":{"code":"XOLU-VL001","message":"Validation failed","status":400}}`,
+			wantCode:  taxonomy.PrefixMolu + string(taxonomy.CodeContractViolation),
+			wantFields: []string{},
+			wantVerbatimIn: "Validation failed",
+		},
+		{
+			name:      "XOLU-VL001 array entries without field prefix keep text",
+			primitive: "create",
+			args:      map[string]interface{}{"entity_type": "assets", "data": map[string]interface{}{}},
+			tenant:    "",
+			status:    http.StatusBadRequest,
+			body:      `{"details":["invalid REF value: entity must be non-empty","must not be empty"],"error":{"code":"XOLU-VL001","message":"Validation failed","status":400}}`,
+			wantCode:  taxonomy.PrefixMolu + string(taxonomy.CodeContractViolation),
+			wantFields: []string{},
+			wantVerbatimIn: "invalid REF value: entity must be non-empty",
+		},
+		{
+			name:      "other 400 code passes verbatim as today",
+			primitive: "create",
+			args:      map[string]interface{}{"entity_type": "assets", "data": map[string]interface{}{}},
+			tenant:    "acme",
+			status:    http.StatusBadRequest,
+			body:      `{"error":{"code":"XOLU-ST009","message":"cannot register schema on non-empty entity","status":400}}`,
+			wantCode:  "XOLU-ST009",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(tc.status)
+				_, _ = w.Write([]byte(tc.body))
+			}))
+			defer ts.Close()
+
+			client := NewHTTPXoluClient(ts.URL, 2*time.Second)
+			ctx := context.Background()
+			if tc.tenant != "" {
+				ctx = telemetry.WithRequestContext(ctx, &telemetry.RequestContext{TenantID: tc.tenant})
+			}
+
+			_, err := client.Execute(ctx, tc.primitive, tc.args)
+			if err == nil {
+				t.Fatalf("expected error, got nil")
+			}
+
+			var te *taxonomy.TypedError
+			if !errors.As(err, &te) {
+				t.Fatalf("expected *taxonomy.TypedError, got %T: %v", err, err)
+			}
+			if te.Code != tc.wantCode {
+				t.Fatalf("expected code %q, got %q (msg=%q)", tc.wantCode, te.Code, te.Message)
+			}
+
+			if tc.wantCode == taxonomy.PrefixMolu+string(taxonomy.CodeContractViolation) {
+				if te.Details["tenant"] != tc.tenant {
+					t.Errorf("expected details.tenant=%q, got %v", tc.tenant, te.Details["tenant"])
+				}
+				if te.Details["tool"] != tc.primitive {
+					t.Errorf("expected details.tool=%q, got %v", tc.primitive, te.Details["tool"])
+				}
+				gotFields, ok := te.Details["fields"].([]string)
+				if !ok {
+					t.Fatalf("expected details.fields []string, got %T (%v)", te.Details["fields"], te.Details["fields"])
+				}
+				if !reflect.DeepEqual(gotFields, tc.wantFields) {
+					t.Errorf("expected details.fields=%v, got %v", tc.wantFields, gotFields)
+				}
+				if te.Details["xolu_code"] != "XOLU-VL001" {
+					t.Errorf("expected details.xolu_code=XOLU-VL001, got %v", te.Details["xolu_code"])
+				}
+				if te.Details["xolu_details"] == nil {
+					t.Errorf("expected details.xolu_details to preserve xolu payload")
+				}
+				rawJSON, err := json.Marshal(te)
+				if err != nil {
+					t.Fatalf("json.Marshal TypedError: %v", err)
+				}
+				if !strings.Contains(string(rawJSON), tc.wantVerbatimIn) {
+					t.Errorf("expected verbatim reason %q in serialized error %s", tc.wantVerbatimIn, string(rawJSON))
+				}
+			}
+		})
 	}
 }

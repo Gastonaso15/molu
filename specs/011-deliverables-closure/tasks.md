@@ -34,9 +34,9 @@
   - **Archivos**: `pkg/mcp/http_transport.go`, `pkg/mcp/http_transport_test.go`, `cmd/molu/main.go`
   - **Hecho cuando**: `go test -v -race ./pkg/mcp/... -run "TestHTTPTransport"` pasa cubriendo POST JSON, POST SSE (`Accept: text/event-stream`), GET SSE (`notifications/tools/list_changed`), auth `none`/`bearer`, y `cmd/molu` selecciona `stdio` vs `streamable-http` e inicia `remoteHub.StartPolling`.
 
-- [ ] **T7. Guía de despliegue de 4 procesos y sincronización de `docs/configuration.md`.** RF-9, RF-10
+- [x] **T7. Guía de despliegue de 4 procesos y sincronización de `docs/configuration.md`.** RF-9, RF-10
   - **Archivos**: `docs/deployment.md`, `docs/configuration.md`
-  - **Hecho cuando**: `docs/deployment.md` cubre los 4 procesos (`xolu`, `hub`, `publisher-orders`, `molu`), orden tolerado y verificación de conectividad; `docs/configuration.md` coincide 1:1 con `pkg/config/config.go` y las variables de `cmd/hub` y `cmd/publisher-*`.
+  - **Hecho (30-nov-2026)**: Creada `docs/deployment.md` cubriendo los 4 procesos (`xolu`, `hub`, `publisher-orders`, `molu`), orden tolerado con backoff, transportes (`stdio` y `streamable-http`), `molu_help` y verificación post-arranque de conectividad; sincronizada `docs/configuration.md` 1:1 con las 63 variables efectivas en `pkg/config/config.go`, `pkg/telemetry/config.go`, `pkg/bridge/resolver.go`, `cmd/hub/main.go`, `cmd/publisher-orders/main.go` y `cmd/publisher-issues/main.go`. Verificada cobertura 100%, cero enlaces rotos y neutralidad de dominio.
 
 - [ ] **T8. Ampliación de `docs/runbook.md` (los 6 códigos de taxonomía y catálogo del Hub).** RF-11
   - **Archivos**: `docs/runbook.md`

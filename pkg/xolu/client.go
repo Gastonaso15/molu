@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -335,6 +336,12 @@ func (c *HTTPXoluClient) Execute(ctx context.Context, primitive string, args map
 		result, err = c.executeCalendar(ctx, primitive, args)
 	} else {
 		_, err = c.doRequest(ctx, method, path, body, &result)
+		if err != nil && (primitive == "create" || primitive == "update") {
+			var te *taxonomy.TypedError
+			if errors.As(err, &te) && te.Code == "XOLU-VL001" {
+				err = contractViolationFromXolu(ctx, primitive, te)
+			}
+		}
 	}
 
 	latencyMs := float64(time.Since(start).Milliseconds())
@@ -411,11 +418,17 @@ func (c *HTTPXoluClient) doRequest(ctx context.Context, method, path string, bod
 
 	if resp.StatusCode >= 400 {
 		bodyBytes, _ := io.ReadAll(resp.Body)
-		code, message, details := parseXoluError(bodyBytes)
+		code, message, rawDetails := parseXoluError(bodyBytes)
 		if resp.StatusCode == http.StatusNotFound {
 			return nil, &HTTPError{Status: resp.StatusCode, Code: code, Message: message, Body: string(bodyBytes)}
 		}
 		if code != "" {
+			var details map[string]any
+			if m, ok := rawDetails.(map[string]any); ok {
+				details = m
+			} else if rawDetails != nil {
+				details = map[string]any{"xolu_details": rawDetails}
+			}
 			return nil, &taxonomy.TypedError{Code: code, Message: message, Details: details}
 		}
 		return nil, fmt.Errorf("xolu error (%d): %s", resp.StatusCode, string(bodyBytes))
@@ -450,26 +463,127 @@ func (e *HTTPError) Error() string {
 func (e *HTTPError) HTTPStatus() int { return e.Status }
 
 // parseXoluError reads xolu's error body. Real xolu wraps the error as
-// {"error":{"code","message","status"}}; the flat {"code","message"} shape is
-// accepted too.
-func parseXoluError(body []byte) (code, message string, details map[string]any) {
+// {"error":{"code","message","status"}} (sometimes with top-level "details" as
+// a slice or object); the flat {"code","message","details"} shape is accepted too.
+func parseXoluError(body []byte) (code, message string, rawDetails any) {
 	var nested struct {
 		Error struct {
-			Code    string         `json:"code"`
-			Message string         `json:"message"`
-			Details map[string]any `json:"details"`
+			Code    string `json:"code"`
+			Message string `json:"message"`
+			Details any    `json:"details"`
 		} `json:"error"`
-		Code    string         `json:"code"`
-		Message string         `json:"message"`
-		Details map[string]any `json:"details"`
+		Code    string `json:"code"`
+		Message string `json:"message"`
+		Details any    `json:"details"`
 	}
 	if err := json.Unmarshal(body, &nested); err != nil {
 		return "", "", nil
 	}
 	if nested.Error.Code != "" {
-		return nested.Error.Code, nested.Error.Message, nested.Error.Details
+		details := nested.Error.Details
+		if details == nil {
+			details = nested.Details
+		}
+		return nested.Error.Code, nested.Error.Message, details
 	}
-	return nested.Code, nested.Message, nested.Details
+	details := nested.Details
+	if details == nil {
+		details = nested.Error.Details
+	}
+	return nested.Code, nested.Message, details
+}
+
+func contractViolationFromXolu(ctx context.Context, tool string, xoluErr *taxonomy.TypedError) *taxonomy.TypedError {
+	var rawDetails any
+	if xoluErr.Details != nil {
+		if v, ok := xoluErr.Details["xolu_details"]; ok && len(xoluErr.Details) == 1 {
+			rawDetails = v
+		} else {
+			rawDetails = xoluErr.Details
+		}
+	}
+	fields := extractValidationFields(rawDetails)
+	tenant := telemetry.RequestContextFrom(ctx).TenantID
+	cv := taxonomy.NewContractViolation(tenant, tool, fields)
+	cv.Details["xolu_code"] = xoluErr.Code
+	if xoluErr.Message != "" {
+		cv.Details["xolu_message"] = xoluErr.Message
+	}
+	if rawDetails != nil {
+		cv.Details["xolu_details"] = rawDetails
+	}
+	if reason := formatXoluReason(xoluErr.Message, rawDetails); reason != "" {
+		cv.Message = cv.Message + ": " + reason
+	}
+	return cv
+}
+
+func extractValidationFields(rawDetails any) []string {
+	fields := []string{}
+	seen := map[string]struct{}{}
+	var items []string
+	switch v := rawDetails.(type) {
+	case []string:
+		items = v
+	case []any:
+		for _, elem := range v {
+			if s, ok := elem.(string); ok {
+				items = append(items, s)
+			}
+		}
+	default:
+		return fields
+	}
+	for _, item := range items {
+		idx := strings.IndexByte(item, ':')
+		if idx <= 0 {
+			continue
+		}
+		prefix := item[:idx]
+		if strings.ContainsAny(prefix, " \t\r\n") {
+			continue
+		}
+		if _, ok := seen[prefix]; ok {
+			continue
+		}
+		seen[prefix] = struct{}{}
+		fields = append(fields, prefix)
+	}
+	return fields
+}
+
+func formatXoluReason(message string, rawDetails any) string {
+	switch v := rawDetails.(type) {
+	case []string:
+		if len(v) > 0 {
+			return strings.Join(v, "; ")
+		}
+	case []any:
+		parts := make([]string, 0, len(v))
+		for _, elem := range v {
+			if s, ok := elem.(string); ok && s != "" {
+				parts = append(parts, s)
+			} else if elem != nil {
+				parts = append(parts, fmt.Sprint(elem))
+			}
+		}
+		if len(parts) > 0 {
+			return strings.Join(parts, "; ")
+		}
+	case string:
+		if v != "" {
+			return v
+		}
+	case nil:
+	default:
+		if b, err := json.Marshal(v); err == nil {
+			if message != "" {
+				return message + " (" + string(b) + ")"
+			}
+			return string(b)
+		}
+	}
+	return message
 }
 
 const (

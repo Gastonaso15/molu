@@ -1,178 +1,159 @@
-# Configuración de Telemetría y Observabilidad (Spec 007)
+# Configuración Exhaustiva de Variables de Entorno
 
-## Visión General
-
-Este documento lista **exhaustivamente** todas las variables de entorno `MOLU_FRONT_*` y `MOLU_HUB_*` relacionadas con telemetría, logging, observabilidad, descubrimiento de herramientas y configuración del proveedor RPI, con sus valores por defecto, rangos válidos y justificación operativa.
-
-El presente documento depende de las definiciones de variables en las specs **003** (Schema Reader), **004** (RPI Admit/Score), **005** (Catálogo y Hub), **006** (MCP Server Stdio) y **007** (Telemetry & Observability). Los `SCHEMA_*` variables están definidos en la Spec 003 y son consumidos por el Schema Loader para el hot-reload y retry de `GET /schemas` contra xolu.
+Este documento lista el **100% de las variables de entorno efectivas** leídas por los binarios del repositorio (`molu`, `hub`, `publisher-orders` y `publisher-issues`), sincronizado 1:1 con [pkg/config/config.go](../pkg/config/config.go), [pkg/telemetry/config.go](../pkg/telemetry/config.go), [pkg/bridge/resolver.go](../pkg/bridge/resolver.go), [cmd/hub/main.go](../cmd/hub/main.go), [cmd/publisher-orders/main.go](../cmd/publisher-orders/main.go) y [cmd/publisher-issues/main.go](../cmd/publisher-issues/main.go).
 
 ---
 
-## Variables de Logging (`MOLU_FRONT_LOG_*`)
+## 1. Frontal MCP `molu` (`cmd/molu`)
 
-| Variable | Tipo | Default | Valores válidos | Justificación operativa |
-|----------|------|---------|-----------------|------------------------|
-| `MOLU_FRONT_LOG_FORMAT` | string | `json` | `json`, `console` | **json**: estructurado para agregadores (Loki, Elastic, Datadog). **console**: legible para desarrollo local con colores. |
-| `MOLU_FRONT_LOG_LEVEL` | string | `info` | `debug`, `info`, `warn`, `error` | Nivel mínimo de log. `debug` en desarrollo; `info` en producción. `warn`/`error` solo para reducir volumen. |
-| `MOLU_FRONT_LOG_OUTPUT_PATH` | string | `""` (stdout) | Ruta absoluta válida | Directorio para archivos de log. Si vacío, salida a stdout (contenedores). Debe ser writable por el proceso. |
-| `MOLU_FRONT_LOG_MAX_SIZE_MB` | int | `100` | `1` – `10000` | Tamaño máximo por archivo antes de rotar. 100 MB balancea I/O vs retención. |
-| `MOLU_FRONT_LOG_MAX_AGE_DAYS` | int | `7` | `0` – `365` | Días de retención para logs genéricos. `0` = sin límite por edad (solo por tamaño). 7 días cubre semana operativa. |
-| `MOLU_FRONT_LOG_COMPRESS` | bool | `true` | `true`, `false` | Comprime archivos rotados con gzip. Ahorra ~80% espacio. Desactivar solo si I/O CPU es bottleneck. |
-| `MOLU_FRONT_LOG_FILENAME` | string | `""` (auto) | Nombre de archivo válido | Base name para logs. Si vacío, usa `ComponentMoluFront` (`molu-front.log`, etc.). |
-| `MOLU_FRONT_SECURITY_LOG_MAX_AGE_DAYS` | int | `90` | `7` – `3650` | Retención extendida para logs de seguridad (auditoría, compliance). 90 días = 3 meses; ajustar según política de retención legal. |
+### 1.1 Conexión a `xolu` (`pkg/config/config.go`)
 
----
+| Variable | Tipo | Default | Valores válidos / Regla | Justificación operativa |
+| :--- | :--- | :--- | :--- | :--- |
+| `MOLU_FRONT_XOLU_URL` | string | *(obligatoria)* | URL HTTP base (ej. `http://127.0.0.1:9191`) | Direcciona el sustrato `xolu`. Sin default para evitar apuntar por error a una instancia equivocada en producción. |
+| `MOLU_FRONT_XOLU_AUTH_MODE` | string | *(obligatoria)* | `bearer`, `apikey`, `jwt` | Define el esquema de autenticación saliente hacia `xolu`; cambiar solo si el despliegue de `xolu` usa API key o JWT en lugar de Bearer. |
+| `MOLU_FRONT_XOLU_TOKEN_FILE` | string | *(obligatoria)* | Ruta a archivo legible | Ruta al secreto para autenticar contra `xolu`. Se lee desde archivo para no exponer secretos en listas de procesos o manifests. |
 
-## Variables de Telemetría (`MOLU_FRONT_TELEMETRY_*`)
+### 1.2 Conexión al Hub y Descubrimiento RPI (`pkg/config/config.go`)
 
-| Variable | Tipo | Default | Valores válidos | Justificación operativa |
-|----------|------|---------|-----------------|------------------------|
-| `MOLU_FRONT_TELEMETRY_PORT` | int | `9090` | `1` – `65535` | Puerto HTTP para `/metrics` y `/healthz`. **Debe ser distinto del puerto MCP** para aislar monitoreo de tráfico de aplicación. |
-| `MOLU_FRONT_TELEMETRY_METRICS_PATH` | string | `/metrics` | Path HTTP válido (inicia con `/`) | Endpoint Prometheus. Estándar de facto; cambiar solo si choca con rutas MCP. |
-| `MOLU_FRONT_TELEMETRY_HEALTH_PATH` | string | `/healthz` | Path HTTP válido (inicia con `/`) | Endpoint health check (Kubernetes liveness/readiness). Estándar CNCF. |
-| `MOLU_FRONT_TELEMETRY_ENABLED` | bool | `true` | `true`, `false` | Activa/desactiva servidor telemetry. `false` para entornos sin monitoreo (ej. tests unitarios). |
-| `MOLU_FRONT_SCHEMA_REFRESH_INTERVAL` | duration | `5m` | `10s` – `24h` | *También documentado en sección de Schema (Spec 003)*: Intervalo hot-reload de schemas. Compartido entre Spec 003 y Spec 007 para consistencia. |
-| `MOLU_FRONT_SCHEMA_TIMEOUT` | duration | `10s` | `1s` – `60s` | *También documentado en sección de Schema (Spec 003)*: Timeout para GET `/schemas`. Compartido entre Spec 003 y Spec 007. |
+| Variable | Tipo | Default | Valores válidos / Regla | Justificación operativa |
+| :--- | :--- | :--- | :--- | :--- |
+| `MOLU_FRONT_HUB_URL` | string | `""` | URL HTTP base (tiene precedencia sobre `MOLU_HUB_URL`) | Conecta `molu` a un Hub Standalone remoto. Déjela vacía solo en modo standalone sin funciones de dominio externas. |
+| `MOLU_HUB_URL` | string | `""` | URL HTTP base (respaldo si falta `MOLU_FRONT_HUB_URL`) | Alias retrocompatible para la URL del Hub; prefiera `MOLU_FRONT_HUB_URL` cuando coexista con variables propias del proceso `cmd/hub`. |
+| `MOLU_FRONT_HUB_AUTH_MODE` | string | `""` | `none`, `bearer`, `apikey`, `jwt` (precedencia sobre `MOLU_HUB_AUTH_MODE`; validada solo si `HubURL != ""`) | Configura autenticación hacia el Hub remoto. Use `none` en red privada/local o `bearer` detrás de proxy autenticado. |
+| `MOLU_HUB_AUTH_MODE` | string | `""` | `none`, `bearer`, `apikey`, `jwt` (respaldo) | Alias retrocompatible de `MOLU_FRONT_HUB_AUTH_MODE`. |
+| `MOLU_FRONT_HUB_TOKEN_FILE` | string | `""` | Ruta a archivo (obligatoria si `HubURL != ""` y auth ≠ `none`; precedencia sobre `MOLU_HUB_TOKEN_FILE`) | Secreto de autenticación hacia el Hub remoto; rotar actualizando el archivo sin cambiar el entorno. |
+| `MOLU_HUB_TOKEN_FILE` | string | `""` | Ruta a archivo (respaldo) | Alias retrocompatible de `MOLU_FRONT_HUB_TOKEN_FILE`. |
+| `MOLU_HUB_RPI_PROVIDER` | string | `""` | `admit-all`, `static-context-rules` (vacío = discovery local desactivado) | Cuando `molu` corre sin `MOLU_FRONT_HUB_URL` (registro local en memoria), activa el filtrado RPI; en modo remoto lo resuelve `cmd/hub`. |
+| `MOLU_HUB_RPI_RULES_FILE` | string | `""` | Ruta a JSON de reglas (excluyente con `_JSON`; requerida si `static-context-rules`) | Carga reglas `"tenant:rol": ["tool", ...]` desde disco en modo local; usar en despliegues declarativos. |
+| `MOLU_HUB_RPI_RULES_JSON` | string | `""` | JSON inline (excluyente con `_FILE`) | Alternativa práctica a `MOLU_HUB_RPI_RULES_FILE` para pruebas rápidas o CI sin montar volúmenes. |
 
----
+### 1.3 Transporte MCP (`pkg/config/config.go` y `cmd/molu/transport.go`)
 
-## Variables de Conexión a xolu (`MOLU_FRONT_*`)
+| Variable | Tipo | Default | Valores válidos / Regla | Justificación operativa |
+| :--- | :--- | :--- | :--- | :--- |
+| `MOLU_FRONT_TRANSPORT` | string | `stdio` | `stdio`, `streamable-http` | Use `stdio` para clientes locales/sidecar y `streamable-http` cuando `molu` deba atender clientes remotos por HTTP/SSE. |
+| `MOLU_FRONT_HTTP_ADDR` | string | `:8090` | `host:port` o `:port` | Dirección de escucha cuando `MOLU_FRONT_TRANSPORT=streamable-http`; cambiar si `:8090` entra en conflicto con otro servicio. |
+| `MOLU_FRONT_HTTP_AUTH` | string | `none` | `none`, `bearer`, `mtls` *(nota: `mtls` falla al iniciar `ServeHTTP` porque no está implementado)* | Exige `bearer` en cualquier exposición fuera de loopback para proteger `POST /mcp` y `GET /mcp`. |
+| `MOLU_FRONT_HTTP_BEARER_TOKEN_FILE` | string | `""` | Ruta a archivo (obligatoria si `MOLU_FRONT_HTTP_AUTH=bearer`) | Archivo con el token Bearer esperado en la cabecera `Authorization`; si no puede leerse, `molu` falla al arrancar. |
 
-| Variable | Tipo | Default | Valores válidos | Justificación operativa |
-|----------|------|---------|-----------------|------------------------|
-| `MOLU_FRONT_XOLU_URL` | string | *(requerido)* | URL HTTP válida | Base URL de xolu (ej. `http://xolu:8080`). **Requerida**; sin default para forzar configuración explícita. |
-| `MOLU_FRONT_PING_INTERVAL` | duration | `10s` | `1s` – `300s` | Intervalo entre health checks de xolu. 10s balancea detección rápida vs carga. |
-| `MOLU_FRONT_PING_TIMEOUT` | duration | `5s` | `1s` – `60s` | Timeout por intento de ping. Debe ser < `PING_INTERVAL`. |
-| `MOLU_FRONT_PING_FAIL_FLOOR` | duration | `1s` | `100ms` – `60s` | Backoff mínimo tras fallo. 1s evita storm de reconexión. |
-| `MOLU_FRONT_PING_FAIL_CEILING` | duration | `30s` | `1s` – `3600s` | Backoff máximo. 30s evita espera excesiva tras recuperación. |
-| `MOLU_FRONT_STARTUP_MAX_ATTEMPTS` | int | `10` | `1` – `100` | Reintentos máximos al arranque antes de fallar. 10 × (1s→30s) ≈ 3 min máx. |
-| `MOLU_FRONT_PONG_FRESHNESS` | duration | `30s` | `1s` – `300s` | Ventana de validez del último pong exitoso. Usado por health check para decidir `ready`. |
+### 1.4 Refresco de Catálogo y Schema Reader (`pkg/config/config.go`)
 
----
+| Variable | Tipo | Default | Valores válidos / Regla | Justificación operativa |
+| :--- | :--- | :--- | :--- | :--- |
+| `MOLU_FRONT_SCHEMA_POLL_INTERVAL` | duration | `60s` | `> 0` | Intervalo de sondeo reservado para polling de esquemas en configuración; ajustar junto a `SCHEMA_REFRESH_INTERVAL` si se tunea cadencia. |
+| `MOLU_FRONT_CATALOGUE_POLL_INTERVAL` | duration | `60s` | `> 0` | Frecuencia con la que `RemoteHubClient` consulta `/api/v1/registry/list`; reducir (ej. `10s`) si se registran o desregistran publicadores con alta frecuencia. |
+| `MOLU_FRONT_SCHEMA_REFRESH_INTERVAL` | duration | `60s` | `> 0` | Intervalo del ticker en segundo plano de `SchemaLoader` para refrescar `/api/v1/schemas`; subir en producción estable para reducir lecturas a `xolu`. |
+| `MOLU_FRONT_SCHEMA_RETRY_FLOOR` | duration | `1s` | `> 0` y `<= MOLU_FRONT_SCHEMA_RETRY_CEILING` | Espera inicial de backoff si falla la carga de esquemas al arranque; reducir en tests, mantener `>= 1s` en producción. |
+| `MOLU_FRONT_SCHEMA_RETRY_CEILING` | duration | `30s` | `> 0` | Tope de espera entre reintentos de `SchemaLoader`; aumentar si `xolu` tarda varios minutos en restaurarse tras mantenimiento. |
+| `MOLU_FRONT_SCHEMA_MAX_ATTEMPTS` | int | `0` | `>= 0` (`0 = ilimitado`) | Límite de reintentos al cargar esquemas en arranque; fijar un entero positivo si un orquestador debe reiniciar el pod tras fallos prolongados. |
+| `MOLU_FRONT_SCHEMA_TIMEOUT` | duration | `10s` | `> 0` | Timeout HTTP por petición a `/api/v1/schemas` y `/api/v1/schema/{entity}`; subir si hay decenas de entidades y alta latencia de red. |
 
-## Variables de Ayuda para Agentes (Spec 016)
+### 1.5 Sonda de Salud de `xolu` (`pkg/config/config.go`)
 
-| Variable | Tipo | Default | Valores válidos | Justificación operativa |
-|----------|------|---------|-----------------|------------------------|
-| `MOLU_FRONT_HELP_ENABLED` | bool | `true` | `true`, `false` | Activa la herramienta `molu_help`, que explica a un agente cómo usar molu y el sistema detrás. `false` la quita de `tools/list`. |
-| `MOLU_FRONT_HELP_DIR` | lista de rutas | `""` | Carpetas existentes separadas por `:` | Carpetas con textos `<tema>.md` de dominio, apiladas sobre los textos genéricos incluidos (las posteriores ganan). Permite reemplazar o añadir temas sin recompilar. Una ruta inválida se registra y se sirven solo los textos incluidos. |
+| Variable | Tipo | Default | Valores válidos / Regla | Justificación operativa |
+| :--- | :--- | :--- | :--- | :--- |
+| `MOLU_FRONT_PING_INTERVAL` | duration | `30s` | `> 0` | Frecuencia de pings de salud a `GET /ready` en operación; bajar (ej. `10s`) si se necesita detectar caídas de `xolu` más rápido. |
+| `MOLU_FRONT_PING_TIMEOUT` | duration | `5s` | `> 0` | Timeout de cada ping y de las llamadas de primitivos en `HTTPXoluClient`; subir si `describe` o consultas OQL pesadas superan `5s`. |
+| `MOLU_FRONT_PONG_FRESHNESS` | duration | `45s` | `> 0` | Ventana tras el último pong exitoso durante la cual `xolu` se considera sano; debe ser mayor que `PING_INTERVAL` para tolerar un fallo puntual. |
+| `MOLU_FRONT_PING_FAIL_FLOOR` | duration | `1s` | `> 0` y `<= MOLU_FRONT_PING_FAIL_CEILING` | Backoff inicial cuando la sonda falla al arranque o en caliente; evita ráfagas de reconexión sobre `xolu`. |
+| `MOLU_FRONT_PING_FAIL_CEILING` | duration | `30s` | `> 0` | Tope de espera entre reintentos de ping fallidos; ajustar según SLA de recuperación del sustrato. |
+| `MOLU_FRONT_STARTUP_MAX_ATTEMPTS` | int | `60` | `>= 0` (`0 = ilimitado`) | Reintentos de `probe.WaitReady` al arranque antes de abortar; bajar en desarrollo (ej. `3`) para fallar rápido si `xolu` está apagado. |
 
----
+### 1.6 Comportamiento, Secretos del Bridge y Ayuda (`pkg/config/config.go`, `pkg/bridge/resolver.go`)
 
-## Variables de Schema (Spec 003)
+| Variable | Tipo | Default | Valores válidos / Regla | Justificación operativa |
+| :--- | :--- | :--- | :--- | :--- |
+| `MOLU_FRONT_REDACT_PAYLOADS` | bool | `true` | `true`, `false` | Controla la redacción de payloads sensibles; mantener `true` en producción y desactivar solo para depuración controlada. |
+| `MOLU_FRONT_CALL_TIMEOUT` | duration | `30s` | `> 0` | Timeout general para llamadas de herramientas MCP en `ServerConfig`; aumentar si primitivos o flujos complejos requieren mayor margen. |
+| `MOLU_FRONT_DOMAIN_CALL_TIMEOUT` | duration | `30s` | `> 0` | Timeout HTTP de `HTTPDomainCaller` hacia publicadores de dominio y de `RemoteHubClient`; ajustar acorde al `WriteTimeout` de los publicadores. |
+| `MOLU_FRONT_DEFAULT_TENANT` | string | `""` | Identificador de tenant | Tenant por defecto usado en `tools/list` cuando el cliente MCP omite `params.tenant`; imprescindible fijarlo para clientes estándar (Claude, Gemini, Inspector) que no envían `tenant`. |
+| `MOLU_FRONT_HELP_ENABLED` | bool | `true` | `true`, `false` | Publica la herramienta `molu_help` en `tools/list`; poner en `false` si se desea ocultar la ayuda integrada al agente. |
+| `MOLU_FRONT_HELP_DIR` | lista de rutas | `""` | Rutas separadas por `:` (Unix) o `;` (Windows) | Carga textos `<tema>.md` de dominio desde los publicadores (p. ej. `pkg/publisher/orders/help:pkg/publisher/issues/help`) sin recompilar `molu`. |
+| `MOLU_FRONT_TOKEN_<REF>_FILE` | string | `""` | Ruta a archivo con el token | Resuelto por `EnvSecretResolver` para cada `token_ref` publicado en el Hub (reemplazando caracteres no alfanuméricos por `_` y en mayúsculas). Tiene prioridad sobre `MOLU_FRONT_TOKEN_<REF>`. Ej.: `orders:api-token` → `MOLU_FRONT_TOKEN_ORDERS_API_TOKEN_FILE`. |
+| `MOLU_FRONT_TOKEN_<REF>` | string | `""` | Valor literal del token | Alternativa inline a `MOLU_FRONT_TOKEN_<REF>_FILE` para desarrollo local cuando no se montan archivos de secretos. |
 
-Estas variables controlan la carga y refresh de los esquemas de xolu, utilizados por el **Schema Loader** (Spec 003) para poblar el catálogo de primitivos genéricos. Están directamente relacionadas con los RF-1 a RF-4 de la Spec 003 y dependen de la disponibilidad del sustrato xolu (Spec 006) para el endpoint `GET /schemas`.
+### 1.7 Logging y Telemetría (`pkg/config/config.go` y `pkg/telemetry/config.go`)
 
-| Variable | Tipo | Default | Valores válidos | Justificación operativa |
-|----------|------|---------|-----------------|------------------------|
-| `MOLU_FRONT_SCHEMA_REFRESH_INTERVAL` | duration | `5m` | `10s` – `24h` | Intervalo hot-reload de schemas. 5m balancea frescura vs carga en xolu. Impulsado por ticker SIGHUP/periodic (RF-4). |
-| `MOLU_FRONT_SCHEMA_TIMEOUT` | duration | `10s` | `1s` – `60s` | Timeout para GET `/schemas`. Utilizado en reintentos RF-3. |
-| `MOLU_FRONT_SCHEMA_RETRY_FLOOR` | duration | `1s` | `100ms` – `60s` | Backoff mínimo al fallar carga schemas. Parte del backoff exponencial RF-3. |
-| `MOLU_FRONT_SCHEMA_RETRY_CEILING` | duration | `30s` | `1s` – `3600s` | Backoff máximo schemas. Parte del backoff exponencial RF-3. |
-| `MOLU_FRONT_SCHEMA_MAX_ATTEMPTS` | int | `10` | `1` – `100` | Reintentos máximos carga inicial antes de fallar arranque. RF-3 especifica `maxAttempts` en `Load()`. |
-
----
-
-## Variables RPI (Spec 004)
-
-Controlan la política de admisión y scoring del **Eje 1 de control** (qué se ofrece al agente). Estas variables definen el proveedor RPI y sus reglas de filtrado, según la interfaz RPI definida en la Spec 004. Son independientes del dominio y respetan la neutralidad de requisito RF-10.
-
-| Variable | Tipo | Default | Valores válidos | Justificación operativa |
-|----------|------|---------|-----------------|------------------------|
-| `MOLU_FRONT_RPI_PROVIDER` | string | `admit-all` | `admit-all`, `static-context-rules` | Selecciona la política de RPI. `admit-all` para desarrollo; `static-context-rules` para producción con reglas YAML/JSON. RF-1, RF-7. |
-| `MOLU_FRONT_RPI_RULES_FILE` | string | `""` | Ruta a archivo JSON/YAML | Ruta externa a archivo de reglas de admisión. Si se provee, se carga al arranque y se utiliza con `MOLU_FRONT_RPI_PROVIDER=static-context-rules`. |
-| `MOLU_FRONT_RPI_RULES_JSON` | string | `""` | JSON inline de reglas | Regras de admisión en formato JSON incrustado en la variable de entorno. Alternativa a `MOLU_FRONT_RPI_RULES_FILE` para desarrollo rápido. RF-6, RF-7. |
-
----
-
-## Variables de Hub (Spec 005)
-
-| Variable | Tipo | Default | Valores válidos | Justificación operativa |
-|----------|------|---------|-----------------|------------------------|
-| `MOLU_HUB_PORT` | int | `8081` | `1` – `65535` | Puerto HTTP para el Hub Registry. Debe ser distinto del puerto MCP frontal. |
-| `MOLU_HUB_RPI_PROVIDER` | string | `admit-all` | `admit-all`, `static-context-rules` | Proveedor RPI para el Hub. `admit-all` para desarrollo; `static-context-rules` con reglas YAML en producción. RF-1. |
-| `MOLU_HUB_STATIC_RULES_PATH` | string | `""` | Ruta a archivo YAML | Ruta a archivo de reglas estáticas (tenant/role → tools permitidos). Requerido si `MOLU_HUB_RPI_PROVIDER=static-context-rules`. RF-6. |
-| `MOLU_HUB_TRANSPORT` | string | `stdio` | `stdio`, `streamable-http` | Transporte de comunicación del Hub. `stdio` para despliegue local; `streamable-http` para integración con servicios externos. RF-11. |
-| `MOLU_HUB_HTTP_ADDR` | string | `:8091` | Dirección HTTP válida | Dirección y puerto HTTP del servidor Hub. Default `:8091` cuando `transport=streamable-http`. |
-| `MOLU_HUB_HTTP_AUTH` | string | `none` | `none`, `bearer`, `mtls` | Mecanismo de autenticación HTTP para el Hub. `none` por defecto en entornos aislados. |
-| `MOLU_HUB_HTTP_BEARER_TOKEN_FILE` | string | `""` | Ruta a archivo token | Archivo que contiene el token Bearer para autenticación `bearer`. Debe ser legible por el proceso Hub. |
-| `MOLU_HUB_CALL_TIMEOUT` | duration | `30s` | `1s` – `300s` | Timeout de llamadas MCP entrantes al Hub. Protege contra colas bloqueantes. |
-| `MOLU_HUB_LOG_LEVEL` | string | `info` | `debug`, `info`, `warn`, `error` | Nivel de log del Hub. `debug` en desarrollo; `info` en producción. |
-| `MOLU_HUB_LOG_FORMAT` | string | `console` | `console`, `json` | Formato de salida de logs del Hub. `console` para desarrollo; `json` para agregadores estructurados. |
+| Variable | Tipo | Default | Valores válidos / Regla | Justificación operativa |
+| :--- | :--- | :--- | :--- | :--- |
+| `MOLU_FRONT_LOG_LEVEL` | string | `info` | `debug`, `info`, `warn`, `error` | Nivel mínimo de log; usar `debug` en diagnóstico temporal e `info` en operación normal. |
+| `MOLU_FRONT_LOG_FORMAT` | string | `console` (`pkg/config`) / `json` (`pkg/telemetry`) | `console`, `json` | `pkg/config` inicia `obs.InitLogger` con default `console`, mientras `telemetry.LoadConfigFromEnv` (usado por `molu` y `hub`) usa default `json`; fíjela explícitamente en producción a `json` y en consola local a `console`. |
+| `MOLU_FRONT_METRICS_ADDR` | string | `:9090` | Dirección HTTP | Leída y validada por `pkg/config`; en `cmd/molu/main.go` el servidor HTTP de telemetría se enlaza mediante `MOLU_FRONT_TELEMETRY_PORT`. |
+| `MOLU_FRONT_LOG_OUTPUT_PATH` | string | `""` | Directorio escribible | Si está vacío, logs de sistema/aplicación/red van a `stderr` (consola); si se configura un directorio, escribe archivos rotados por dominio (`system.log`, `application.log`, `network.log`, `security.log`). |
+| `MOLU_FRONT_LOG_FILENAME` | string | `""` | Nombre base de archivo | Sobrescribe el nombre base derivado del componente (`molu-front` o `hub-registry`) cuando varios procesos comparten directorio de logs. |
+| `MOLU_FRONT_LOG_MAX_SIZE_MB` | int | `100` | `> 0` | Tamaño máximo en MB antes de rotar cada archivo de log; reducir en discos pequeños. |
+| `MOLU_FRONT_LOG_MAX_AGE_DAYS` | int | `7` | `>= 0` | Días de retención para logs operativos (`0` = sin purga por antigüedad); ajustar a la política de retención del entorno. |
+| `MOLU_FRONT_LOG_COMPRESS` | bool | `true` | `true`, `false` (`true`, `1`, `yes`, `on`) | Comprime con gzip los archivos rotados; desactivar solo si la CPU está saturada o el agente recolector exige texto plano. |
+| `MOLU_FRONT_SECURITY_LOG_MAX_AGE_DAYS` | int | `90` | `>= 0` | Retención extendida para `security.log` (flush síncrono); incrementar según requisitos de auditoría. |
+| `MOLU_FRONT_TELEMETRY_ENABLED` | bool | `true` | `true`, `false` | Activa el servidor HTTP de `/metrics` y `/healthz` en `molu`; desactivar en ejecuciones efímeras sin puerto dedicado. |
+| `MOLU_FRONT_TELEMETRY_PORT` | int | `9090` | `1` – `65535` | Puerto HTTP de telemetría de `molu`; cambiar (ej. `9095`) si otro proceso local como `xolu` ocupa `:9090`. |
+| `MOLU_FRONT_TELEMETRY_METRICS_PATH` | string | `/metrics` | Path que inicia con `/` | Ruta de scraping Prometheus; modificar solo si un proxy impone un prefijo distinto. |
+| `MOLU_FRONT_TELEMETRY_HEALTH_PATH` | string | `/healthz` | Path que inicia con `/` | Ruta de liveness/readiness HTTP de `molu`; ajustar solo por convención de plataforma. |
 
 ---
 
-## Resumen de Valores por Ambiente
+## 2. Hub Standalone (`cmd/hub/main.go`)
 
-### Desarrollo Local
-```bash
-MOLU_FRONT_LOG_FORMAT=console
-MOLU_FRONT_LOG_LEVEL=debug
-MOLU_FRONT_LOG_OUTPUT_PATH=
-MOLU_FRONT_TELEMETRY_ENABLED=false
-MOLU_FRONT_PING_INTERVAL=5s
-MOLU_FRONT_STARTUP_MAX_ATTEMPTS=3
-MOLU_FRONT_RPI_PROVIDER=admit-all
-```
+| Variable | Tipo | Default | Valores válidos / Regla | Justificación operativa |
+| :--- | :--- | :--- | :--- | :--- |
+| `MOLU_HUB_HTTP_ADDR` | string | `:8091` | `host:port` o `:port` | Dirección de escucha del Hub Standalone (`/healthz`, `/metrics`, `/api/v1/registry/*`, `/api/v1/discovery/tools`). |
+| `MOLU_HUB_RPI_PROVIDER` | string | `admit-all` | `admit-all`, `static-context-rules` | Proveedor RPI del Hub; usar `admit-all` en desarrollo y `static-context-rules` en producción para filtrar por tenant/rol. |
+| `MOLU_HUB_RPI_RULES_FILE` | string | `""` | Ruta a JSON de reglas (excluyente con `_JSON`; requerida si `static-context-rules`) | Reglas `"tenant:rol": ["namespace.Herramienta", ...]` persistidas en archivo. |
+| `MOLU_HUB_RPI_RULES_JSON` | string | `""` | JSON inline (excluyente con `_FILE`) | Reglas RPI embebidas por entorno cuando no conviene montar un archivo. |
+| `MOLU_HUB_PUBLISHER_TOKENS_FILE` | string | `""` | Ruta a JSON `{"token":["namespace"]}` | Activa autorización de publicadores por namespace (§2.6) con `"*"` como comodín; tiene precedencia sobre `_JSON`. Si ambos faltan, el Hub opera en modo abierto. |
+| `MOLU_HUB_PUBLISHER_TOKENS_JSON` | string | `""` | JSON inline `{"token":["namespace"]}` | Alternativa inline a `MOLU_HUB_PUBLISHER_TOKENS_FILE` para habilitar auth por namespace en entornos sin archivos montados. |
 
-### Staging / CI
-```bash
-MOLU_FRONT_LOG_FORMAT=json
-MOLU_FRONT_LOG_LEVEL=info
-MOLU_FRONT_LOG_OUTPUT_PATH=/var/log/molu
-MOLU_FRONT_TELEMETRY_ENABLED=true
-MOLU_FRONT_TELEMETRY_PORT=9090
-MOLU_FRONT_RPI_PROVIDER=static-context-rules
-MOLU_HUB_PORT=8081
-```
-
-### Producción
-```bash
-MOLU_FRONT_LOG_FORMAT=json
-MOLU_FRONT_LOG_LEVEL=info
-MOLU_FRONT_LOG_OUTPUT_PATH=/var/log/molu
-MOLU_FRONT_LOG_MAX_SIZE_MB=100
-MOLU_FRONT_LOG_MAX_AGE_DAYS=7
-MOLU_FRONT_LOG_COMPRESS=true
-MOLU_FRONT_SECURITY_LOG_MAX_AGE_DAYS=90
-MOLU_FRONT_TELEMETRY_ENABLED=true
-MOLU_FRONT_TELEMETRY_PORT=9090
-MOLU_FRONT_XOLU_URL=http://xolu-prod:8080
-MOLU_FRONT_PING_INTERVAL=10s
-MOLU_FRONT_STARTUP_MAX_ATTEMPTS=10
-MOLU_FRONT_RPI_PROVIDER=static-context-rules
-MOLU_HUB_PORT=8081
-MOLU_HUB_RPI_PROVIDER=static-context-rules
-MOLU_HUB_STATIC_RULES_PATH=/etc/molu/rules.yaml
-```
+> `cmd/hub` también inicializa `telemetry.LoadConfigFromEnv()` (con componente `hub-registry`), por lo que respeta `MOLU_FRONT_LOG_*` para formato, nivel, rotación y directorio de logs.
 
 ---
 
-## Validación de Configuración
+## 3. Publicadores de Dominio
 
-Al arranque, molu valida:
+### 3.1 Publicador de Work Orders (`cmd/publisher-orders/main.go`)
 
-1. **Puerto telemetry**: `1-65535`, distinto de puerto MCP
-2. **Paths HTTP**: Inician con `/`
-3. **Niveles de log**: `debug|info|warn|error`
-4. **Formatos**: `json|console`
-5. **Tamaños/edades**: Positivos, `MAX_AGE_DAYS >= 0`
-6. **Duraciones**: Parseables como `time.Duration` (ej. `10s`, `5m`, `1h`)
-7. **Valores RPI**: `MOLU_FRONT_RPI_PROVIDER` debe ser `admit-all` o `static-context-rules`
-8. **Reglas RPI**: Si `MOLU_FRONT_RPI_PROVIDER=static-context-rules`, entonces `MOLU_FRONT_RPI_RULES_FILE` o `MOLU_FRONT_RPI_RULES_JSON` debe estar configurado
-9. **Valores Hub**: `MOLU_HUB_PORT` en rango `1-65535`, `MOLU_HUB_LOG_LEVEL` en niveles válidos
-10. **Formato transport**: `MOLU_HUB_TRANSPORT` debe ser `stdio` o `streamable-http`
+| Variable | Tipo | Default | Valores válidos / Regla | Justificación operativa |
+| :--- | :--- | :--- | :--- | :--- |
+| `MOLU_PUBLISHER_HTTP_ADDR` | string | `:8092` | `host:port` o `:port` | Dirección de escucha del servidor HTTP del publicador (`/healthz` y `/api/v1/orders/*`). |
+| `MOLU_PUBLISHER_HUB_URL` | string | *(obligatoria)* | URL HTTP base del Hub | Destino al que se registran al arrancar (con backoff) y desregistran al apagar las herramientas `work_orders.*`. |
+| `MOLU_PUBLISHER_XOLU_URL` | string | *(obligatoria)* | URL HTTP base de `xolu` | Instancia de sustrato contra la que el publicador lee y muta órdenes, plantillas, stock y máquinas FSM. |
+| `MOLU_PUBLISHER_API_TOKEN_FILE` | string | `""` | Ruta a archivo (obligatoria si falta `MOLU_PUBLISHER_API_TOKEN`; tiene prioridad) | Secreto Bearer que protege las rutas de negocio; debe coincidir con `MOLU_FRONT_TOKEN_ORDERS_API_TOKEN[_FILE]` en `molu`. |
+| `MOLU_PUBLISHER_API_TOKEN` | string | *(obligatoria si falta `_FILE`)* | Token Bearer | Alternativa por variable de entorno a `MOLU_PUBLISHER_API_TOKEN_FILE`. |
+| `MOLU_PUBLISHER_XOLU_TOKEN_FILE` | string | `""` | Ruta a archivo (opcional; tiene prioridad sobre `MOLU_PUBLISHER_XOLU_TOKEN`) | Token Bearer para autenticar peticiones del publicador hacia `xolu` cuando `xolu` tenga auth activada. |
+| `MOLU_PUBLISHER_XOLU_TOKEN` | string | `""` | Token Bearer (opcional) | Alternativa inline a `MOLU_PUBLISHER_XOLU_TOKEN_FILE`. |
+| `MOLU_PUBLISHER_PUBLIC_URL` | string | *(auto desde listener)* | URL HTTP alcanzable por `molu` | URL anunciada al Hub en `metadata.endpoint`; obligatorio configurarla detrás de Docker/NAT/reverse proxy cuando la dirección local de escucha no es enrutable por el Execution Bridge. |
 
-**Error de validación** → Log nivel ERROR + exit code 1.
+### 3.2 Publicador de Issue Tracker (`cmd/publisher-issues/main.go`)
+
+Cada variable específica `MOLU_PUBLISHER_ISSUES_*` hace fallback automático a su equivalente `MOLU_PUBLISHER_*` si no está definida:
+
+| Variable | Respaldo | Default | Obligatoria | Justificación operativa |
+| :--- | :--- | :--- | :--- | :--- |
+| `MOLU_PUBLISHER_ISSUES_HTTP_ADDR` | `MOLU_PUBLISHER_HTTP_ADDR` | `:8093` | No | Puerto de escucha propio para evitar colisión con `publisher-orders` (`:8092`). |
+| `MOLU_PUBLISHER_ISSUES_HUB_URL` | `MOLU_PUBLISHER_HUB_URL` | — | Sí | URL del Hub donde se publican las herramientas `issues.*`. |
+| `MOLU_PUBLISHER_ISSUES_XOLU_URL` | `MOLU_PUBLISHER_XOLU_URL` | — | Sí | URL del sustrato `xolu` para incidencias, activos y máquina FSM. |
+| `MOLU_PUBLISHER_ISSUES_API_TOKEN[_FILE]` | `MOLU_PUBLISHER_API_TOKEN[_FILE]` | — | Sí | Token Bearer validado en `/api/v1/issues/*`; debe coincidir con `MOLU_FRONT_TOKEN_ISSUES_API_TOKEN[_FILE]` en `molu`. |
+| `MOLU_PUBLISHER_ISSUES_XOLU_TOKEN[_FILE]` | `MOLU_PUBLISHER_XOLU_TOKEN[_FILE]` | `""` | No | Token Bearer saliente hacia `xolu` si el sustrato exige autenticación. |
+| `MOLU_PUBLISHER_ISSUES_PUBLIC_URL` | `MOLU_PUBLISHER_PUBLIC_URL` | *(auto)* | No | URL pública anunciada al Hub cuando el publicador corre tras un proxy o en otra red. |
 
 ---
 
-## Referencia Rápida (Cheatsheet)
+## 4. Validación al Arranque
+
+- **`molu` (`config.LoadFromEnv`)**: Acumula todos los errores de validación y, si hay alguno, los imprime por `stderr` saliendo con código `1`:
+  - `MOLU_FRONT_XOLU_URL`, `MOLU_FRONT_XOLU_TOKEN_FILE` obligatorias; `MOLU_FRONT_XOLU_AUTH_MODE` en `{bearer, apikey, jwt}`.
+  - Si `MOLU_FRONT_HUB_URL` (o `MOLU_HUB_URL`) está definida: `MOLU_HUB_AUTH_MODE` puede ser `none`, o bien `{bearer, apikey, jwt}` exigiendo `MOLU_HUB_TOKEN_FILE`.
+  - Si `MOLU_HUB_RPI_PROVIDER=static-context-rules`, exige exactamente una de `MOLU_HUB_RPI_RULES_FILE` o `MOLU_HUB_RPI_RULES_JSON` (son excluyentes).
+  - `MOLU_FRONT_TRANSPORT` en `{stdio, streamable-http}`; `MOLU_FRONT_HTTP_AUTH` en `{none, bearer, mtls}` (exigiendo `MOLU_FRONT_HTTP_BEARER_TOKEN_FILE` cuando es `bearer`).
+  - Todas las duraciones deben ser `> 0`, `RETRY_FLOOR <= RETRY_CEILING`, `PING_FAIL_FLOOR <= PING_FAIL_CEILING`, y `MAX_ATTEMPTS >= 0`.
+- **`hub`**: Valida la construcción de `PublisherAuthorizer` y `NewRPIProvider`; falla con código `1` si el JSON es inválido, faltan archivos o reglas requeridas.
+- **`publisher-orders` / `publisher-issues`**: Exigen URL de Hub, URL de `xolu` y token API (directo o `_FILE`), terminando con código `1` si faltan.
+
+---
+
+## 5. Referencia Rápida
 
 ```bash
-# Ver variables actuales
-env | grep MOLU_FRONT | sort
-
-# Ver defaults efectivos
-molu --print-config
+# Inspeccionar variables activas en el entorno actual
+env | grep -E '^MOLU_(FRONT|HUB|PUBLISHER)_' | sort
 ```
