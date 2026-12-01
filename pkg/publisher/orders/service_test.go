@@ -541,3 +541,17 @@ func TestOrderService_ListTemplates_SubstrateDown(t *testing.T) {
 		t.Fatalf("want UnavailableError, got %v", err)
 	}
 }
+
+// The real xolu answers XOLU-FSM005 (409) when a machine is already in a terminal
+// state; it must surface as INVALID_TRANSITION, not as an unavailable substrate.
+func TestClassify_TerminalStateFSM005IsInvalidTransition(t *testing.T) {
+	err := classify(&XoluError{Status: 409, Code: "XOLU-FSM005",
+		Message: "machine is in terminal state completed"}, "42")
+	var te *TransitionError
+	if !errors.As(err, &te) {
+		t.Fatalf("want TransitionError, got %T: %v", err, err)
+	}
+	if te.Code != "XOLU-INVALID_TRANSITION" || te.Details["xolu_code"] != "XOLU-FSM005" {
+		t.Errorf("unexpected transition error: %+v", te)
+	}
+}

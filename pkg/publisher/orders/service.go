@@ -277,7 +277,8 @@ func classify(err error, orderID string) error {
 	switch {
 	case xe.Status == 404:
 		return &NotFoundError{ID: orderID}
-	case xe.Code == "XOLU-FSM003" || xe.Code == "XOLU-FSM004":
+	case xe.Code == "XOLU-FSM003" || xe.Code == "XOLU-FSM004" || xe.Code == "XOLU-FSM005":
+		// FSM005: the machine is in a terminal state (e.g. advancing a completed order).
 		details := map[string]any{"xolu_code": xe.Code}
 		if xe.Detail != "" {
 			details["detail"] = xe.Detail
