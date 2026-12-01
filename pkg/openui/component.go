@@ -149,13 +149,14 @@ func (cl *ComponentLibrary) GenerateSystemPrompt() string {
 
 	sb.WriteString("-- Instructions --\n")
 	sb.WriteString("Compose 'root' using Stack/Row/Card/KPI/Table/Form/Button/Chart(title, labels:[...], values:[...], kind:\"bar\"|\"donut\"|\"line\"), $variables, @Run, @Set and @Reset.\n")
+	sb.WriteString("Never invent data. Do not type literal numbers into Chart values or KPI values unless the user gave them: query the real data with a read component (List*) and compute with Count(of: query) or Count(of: Filter(on: query.field, where: value)). Keep each numeric argument within its declared maximum (e.g. use limit: 100, never more than 200).\n")
 	sb.WriteString(`Example:
 root = Stack([header, form, listBtn, metrics, tbl])
 header = CardHeader("Operations")
 form = Form("search", submitBtn, [])
 submitBtn = Button("Search", @Run("find", {entity: "asset"}))
 listBtn = Button("List", @Run("list", {}))
-metrics = Chart("Summary", labels: ["Open", "Closed"], values: [12, 8], kind: "donut")
+metrics = Chart("By state", labels: ["open", "closed"], values: [Count(of: Filter(on: rows.state, where: "open")), Count(of: Filter(on: rows.state, where: "closed"))], kind: "donut")
 tbl = Table([Col("Title", rows.title), Col("Priority", rows.priority)])
 `)
 	sb.WriteString("\n-- End Library --\n")
