@@ -358,3 +358,35 @@ func TestExecutionTools_RefuseOrdersWithoutTheExecutionModel(t *testing.T) {
 		t.Fatalf("older advance: %v", err)
 	}
 }
+
+// An agent that omits a required boolean item has not decided anything: the
+// header is not confirmed until it says true or false explicitly (an explicit
+// false is valid and is recorded as such).
+func TestConfirmExecutionHeader_RequiredBooleanMustBeExplicit(t *testing.T) {
+	ctx := context.Background()
+	fs, svc, id := execWorld(t)
+	fs.entities[TemplateEntityType]["10"]["header_items"] = []any{
+		map[string]any{"tag": "observacion", "type": "text", "to_fill_out": "upon_executing", "required": true},
+		map[string]any{"tag": "recepcion_confirmada", "type": "boolean", "to_fill_out": "upon_executing", "required": true},
+	}
+
+	// Omitted: rejected, and nothing is frozen.
+	_, err := svc.ConfirmExecutionHeader(ctx, ConfirmHeaderInput{OrderID: id, UserID: "5", HeaderValues: map[string]any{"observacion": "ok"}})
+	var ve *ValidationError
+	if !errors.As(err, &ve) || !strings.Contains(strings.Join(ve.Fields, ","), "recepcion_confirmada") {
+		t.Fatalf("omitted required boolean: err = %v", err)
+	}
+	if fs.entities[EntityType][id]["execution_header_completed_at"] != nil {
+		t.Fatal("the header was frozen although the boolean was omitted")
+	}
+
+	// Explicit false is a valid, recorded answer.
+	res, err := svc.ConfirmExecutionHeader(ctx, ConfirmHeaderInput{OrderID: id, UserID: "5",
+		HeaderValues: map[string]any{"observacion": "ok", "recepcion_confirmada": false}})
+	if err != nil {
+		t.Fatalf("explicit false: %v", err)
+	}
+	if v, ok := res.Order.HeaderValues["recepcion_confirmada"]; !ok || v != false {
+		t.Fatalf("explicit false not recorded: %v", res.Order.HeaderValues)
+	}
+}

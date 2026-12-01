@@ -469,7 +469,7 @@ func (r *Registrar) Tools() []hub.ToolRegistration {
 			templateWriteSchema(true)),
 		mk("ConfirmExecutionHeader",
 			"Confirm the header items filled while executing (header items with filled_at upon_executing) and freeze them. Needed once, before any block starts or the order advances. "+
-				"Only the order's responsible (user_id) can do it, while the order is claimed and not in its final state. Required items must be answered in header_values (by tag). "+
+				"Only the order's responsible (user_id) can do it, while the order is claimed and not in its final state. Required items must be answered in header_values (by tag); a required boolean item must be sent explicitly as true or false: omitting it is rejected, it is never assumed false. "+
 				"Rejected steps come back as INVALID_TRANSITION with details.rule (not_responsible, awaiting_claim, final_state, header_already_confirmed). Only orders that run blocks (have their own workflow machine).",
 			"/api/v1/orders/execution/confirm-header",
 			map[string]any{

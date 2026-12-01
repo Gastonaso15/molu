@@ -3,7 +3,7 @@ summary: conceptos de órdenes de trabajo: plantillas, órdenes, asignación, qu
 
 ## Conceptos
 - **Plantilla**: define los estados de la orden (por ejemplo Preparada → En traslado → Entregada), los activos mínimos y máximos, los ítems de cabecera, los bloques y los consumibles. `ListTemplates` y `GetTemplate`. Solo la última versión y habilitada abre órdenes (`template_not_latest`, `template_disabled`); `SetTemplateEnabled` la habilita o deshabilita.
-- **Cabecera**: los ítems con `filled_at=upon_creating` se contestan al crear (`header_values`); los de `upon_executing` se contestan después con `ConfirmExecutionHeader`.
+- **Cabecera**: los ítems con `filled_at=upon_creating` se contestan al crear (`header_values`); los de `upon_executing` se contestan después con `ConfirmExecutionHeader`. Un ítem booleano obligatorio hay que mandarlo explícito (`true` o `false`): si se omite, la cabecera se rechaza y no se asume `false`; si el dato lo tiene que dar una persona, pregúntale.
 - **Bloques**: unidades de trabajo con líneas (campos) y a veces un predecesor. Cada bloque tiene un `responsible_type` (user, crew o third_party) que sale de `GetTemplate`.
 - **Orden**: `CreateOrder(template_id, asset_ids, ...)`. Asignación directa (`assignment_type=direct_assignment` + `responsible_type` + `responsible_id`) o **tablero** (`board_posting`, sin `responsible_id`: alguien la reclama después). Si la plantilla tiene bloques, pasa `block_responsibles {NombreBloque: id}`: el id de un usuario, cuadrilla o tercero según el tipo del bloque (casi siempre la misma cuadrilla de la orden). Para insumos que la plantilla permite añadir, `extra_consumable_ids`.
 

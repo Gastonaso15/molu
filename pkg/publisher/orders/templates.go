@@ -223,6 +223,11 @@ func (s *Service) headerValues(ctx context.Context, items []headerItem, phase st
 				// keep the stored answer
 			case it.Type == "boolean" && applyDefaults:
 				out[it.Tag] = false // an unchecked box, as the form posts it
+			case it.Required && it.Type == "boolean":
+				// At execution time the answers get frozen. Seam's form posts an unchecked box as
+				// false, but an agent that omits the item has not decided anything: do not turn
+				// that silence into a recorded "false"; make it say true or false explicitly.
+				problems = append(problems, fieldProblem{field, "required: send an explicit true or false"})
 			case it.Required && it.Type != "boolean":
 				problems = append(problems, fieldProblem{field, "required"})
 			}
