@@ -150,18 +150,23 @@ fi
 
 PYTHON_CMD=""
 if $DO_SEED; then
-  if $PY_SYS -c "import bcrypt, requests" >/dev/null 2>&1; then
+  # La comprobación usa -I igual que la ejecución de la semilla: con -I Python ignora los
+  # paquetes de `pip install --user`; sin él la comprobación pasaba y la semilla fallaba.
+  if $PY_SYS -I -c "import bcrypt, requests" >/dev/null 2>&1; then
     PYTHON_CMD="$PY_SYS"
-  elif [ -x "$VENV_PY" ] && "$VENV_PY" -c "import bcrypt, requests" >/dev/null 2>&1; then
+  elif [ -x "$VENV_PY" ] && "$VENV_PY" -I -c "import bcrypt, requests" >/dev/null 2>&1; then
     PYTHON_CMD="$VENV_PY"
   else
     say "Creando entorno de Python con bcrypt y requests"
-    $PY_SYS -m venv --system-site-packages "$VENV" 2>/dev/null || $PY_SYS -m venv "$VENV"
-    if [ -x "$VENV_PY" ]; then
-      "$VENV_PY" -m pip install -q bcrypt requests || true
-    fi
+    # Un venv a medias (sin pip o sin los paquetes) se recrea desde cero.
+    [ -n "$VENV" ] && rm -rf "$VENV"
+    $PY_SYS -m venv --system-site-packages "$VENV" 2>/dev/null || $PY_SYS -m venv "$VENV" \
+      || die "no se pudo crear el entorno de Python en $VENV (¿falta el módulo venv?)"
+    PIPLOG="$STATE/pip-install.log"
+    "$VENV_PY" -m pip install bcrypt requests >"$PIPLOG" 2>&1 \
+      || { tail -15 "$PIPLOG" >&2; die "falló pip install bcrypt requests (log: $PIPLOG)"; }
     PYTHON_CMD="$VENV_PY"
-    $PYTHON_CMD -c "import bcrypt, requests" >/dev/null 2>&1 \
+    $PYTHON_CMD -I -c "import bcrypt, requests" >/dev/null 2>&1 \
       || die "hace falta bcrypt y requests en Python (pip install bcrypt requests)"
   fi
 fi
@@ -206,7 +211,7 @@ if $DO_SEED; then
     if grep -q -- '--schemas' "$SEED_FILE" 2>/dev/null; then SEED_ARGS="--schemas"; fi
     # -X utf8: las semillas imprimen ✓/✗ y la consola de Windows no los soporta.
     NO_PROXY=127.0.0.1,localhost $PYTHON_CMD -X utf8 -I "$SEED_FILE" --url "$URL" $SEED_ARGS >"$STATE/seed-$PORT.log" 2>&1 \
-      || { tail -15 "$STATE/seed-$PORT.log" >&2; die "falló la semilla (log: $STATE/seed-$PORT.log)"; }
+      || { tail -15 "$STATE/seed-$PORT.log" >&2; die "falló la semilla (log: $STATE/seed-$PORT.log). Si quedó cargada a medias, repite con --reset"; }
     touch "$MARK"
     sed -n '/Entities created:/,$p' "$STATE/seed-$PORT.log"
   fi
