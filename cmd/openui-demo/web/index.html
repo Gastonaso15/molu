@@ -633,9 +633,6 @@
           $("runToolInput").value = comp.ToolName || comp.Name;
           const template = {};
           if (comp.Props && typeof comp.Props === "object") {
-            for (const k of Object.keys(comp.Props)) {
-              if (!k.startsWith("_")) template[k] = "";
-            }
             for (const f of extractSchemaFields(comp.Props)) {
               if (f.type === "integer" || f.type === "number") template[f.name] = 0;
               else if (f.type === "boolean") template[f.name] = false;
@@ -643,7 +640,8 @@
               else if (f.type === "array") template[f.name] = [];
               else template[f.name] = "";
             }
-            $("runArgsInput").value = JSON.stringify(template, null, 2);
+          }
+          $("runArgsInput").value = JSON.stringify(template, null, 2);
           };
           box.appendChild(div);
         }
@@ -781,21 +779,19 @@
           const rawArgObj = act.args && act.args[1] && typeof act.args[1] === "object" && !Array.isArray(act.args[1]) ? act.args[1] : {};
           const mergedArgs = Object.assign({}, rawArgObj, act.named_args || {});
           if (formInputs) {
-            for (const [k, inp] of Object.entries(formInputs)) {
-              if (inp.value !== "") mergedArgs[k] = inp.value;
-              for (const [k, entry] of Object.entries(formInputs)) {
-                const inp = entry && entry.el ? entry.el : entry;
-                const fType = (entry && entry.type) || "string";
-                if (inp && inp.value !== "") {
-                  mergedArgs[k] = coerceInputValue(inp.value, fType);
-                }
+            for (const [k, entry] of Object.entries(formInputs)) {
+              const inp = entry && entry.el ? entry.el : entry;
+              const fType = (entry && entry.type) || "string";
+              if (inp && inp.value !== "") {
+                mergedArgs[k] = coerceInputValue(inp.value, fType);
               }
             }
-            $("runToolInput").value = tool;
-            $("runArgsInput").value = JSON.stringify(mergedArgs, null, 2);
-            executeRun(tool, mergedArgs);
           }
+          $("runToolInput").value = tool;
+          $("runArgsInput").value = JSON.stringify(mergedArgs, null, 2);
+          executeRun(tool, mergedArgs);
         }
+      }
 
         function collectNodeActions(node) {
           if (!node) return [];
@@ -918,25 +914,21 @@
               wrap.appendChild(field);
             }
             if (compMeta && compMeta.Props && typeof compMeta.Props === "object") {
-              for (const k of Object.keys(compMeta.Props)) {
-                if (k.startsWith("_") || shownKeys.has(k)) continue;
                 for (const f of extractSchemaFields(compMeta.Props)) {
                   if (shownKeys.has(f.name)) continue;
                   const field = document.createElement("label");
                   field.className = "ui-field";
-                  field.textContent = k;
                   field.innerHTML = escapeHtml(f.name) + (f.required ? ' <span style="color:var(--warn);">*</span>' : '') +
                     ' <small style="color:var(--muted);">(' + escapeHtml(f.type) + ')</small>';
                   const inp = document.createElement("input");
                   inp.placeholder = f.type;
                   inp.value = "";
-                  inputs[k] = inp;
                   inputs[f.name] = { el: inp, type: f.type };
                   field.appendChild(inp);
                   wrap.appendChild(field);
                 }
-              }
-              for (const ch of children) wrap.appendChild(renderNode(ch));
+            }
+            for (const ch of children) wrap.appendChild(renderNode(ch));
               const renderActions = actions.length > 0 ? actions : (effectiveTool ? [{ name: "@Run", tool: effectiveTool, named_args: {} }] : []);
               for (const act of renderActions) {
                 const btn = document.createElement("button");
