@@ -148,11 +148,14 @@ func (cl *ComponentLibrary) GenerateSystemPrompt() string {
 	sb.WriteString("$priority = \"medium\"\n\n")
 
 	sb.WriteString("-- Instructions --\n")
-	sb.WriteString("Compose 'root' using Stack/Card/Table/Form/Chart, $variables, @Run, @Set and @Reset.\n")
+	sb.WriteString("Compose 'root' using Stack/Row/Card/KPI/Table/Form/Button/Chart(title, labels:[...], values:[...], kind:\"bar\"|\"donut\"|\"line\"), $variables, @Run, @Set and @Reset.\n")
 	sb.WriteString(`Example:
-root = Stack([header, form, tbl])
-header = CardHeader("User Tools")
+root = Stack([header, form, listBtn, metrics, tbl])
+header = CardHeader("Operations")
 form = Form("search", submitBtn, [])
+submitBtn = Button("Search", @Run("find", {entity: "asset"}))
+listBtn = Button("List", @Run("list", {}))
+metrics = Chart("Summary", labels: ["Open", "Closed"], values: [12, 8], kind: "donut")
 tbl = Table([Col("Title", rows.title), Col("Priority", rows.priority)])
 `)
 	sb.WriteString("\n-- End Library --\n")

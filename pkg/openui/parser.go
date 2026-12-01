@@ -732,10 +732,14 @@ func (p *Parser) evaluateExpression(expr *ExpressionNode, ec *evalContext) (*Ele
 	case "StateRef":
 		key := strings.TrimPrefix(expr.Identifier, "$")
 		if val, ok := p.bindings[key]; ok {
-			return p.evaluateExpressionByValue(val), nil
+			node := p.evaluateExpressionByValue(val)
+			node.Props["state_ref"] = expr.Identifier
+			return node, nil
 		}
 		if val, ok := p.bindings[expr.Identifier]; ok {
-			return p.evaluateExpressionByValue(val), nil
+			node := p.evaluateExpressionByValue(val)
+			node.Props["state_ref"] = expr.Identifier
+			return node, nil
 		}
 		return &ElementNode{
 			Type:  "element",
@@ -864,7 +868,11 @@ func (p *Parser) evalComponentCall(expr *ExpressionNode, ec *evalContext) (*Elem
 					return nil, err
 				}
 				if child != nil {
-					node.Children = append(node.Children, child)
+					if child.Type == "Action" && len(child.Actions) > 0 {
+						node.Actions = append(node.Actions, child.Actions...)
+					} else {
+						node.Children = append(node.Children, child)
+					}
 				}
 			} else {
 				val, err := p.evalScalar(arg, ec)
@@ -885,9 +893,21 @@ func (p *Parser) evalComponentCall(expr *ExpressionNode, ec *evalContext) (*Elem
 		node.Props["args"] = scalarArgs
 	}
 	for _, na := range expr.NamedArgs {
+		if na.Value != nil && na.Value.Type == "Action" {
+			act, err := p.evalActionCall(na.Value, ec)
+			if err != nil {
+				return nil, err
+			}
+			node.Actions = append(node.Actions, act)
+			continue
+		}
 		val, err := p.evalScalar(na.Value, ec)
 		if err != nil {
 			return nil, err
+		}
+		if el, ok := val.(*ElementNode); ok && el != nil && el.Type == "Action" && len(el.Actions) > 0 {
+			node.Actions = append(node.Actions, el.Actions...)
+			continue
 		}
 		node.Props[na.Key] = val
 	}
@@ -914,7 +934,11 @@ func (p *Parser) evalActionCall(expr *ExpressionNode, ec *evalContext) (ActionCa
 	act := ActionCall{
 		Name: expr.Call,
 	}
-	for _, arg := range expr.CallArgs {
+	for i, arg := range expr.CallArgs {
+		if i == 0 && (act.Name == "@Set" || act.Name == "@Reset") && arg != nil && arg.Type == "StateRef" {
+			act.Args = append(act.Args, arg.Identifier)
+			continue
+		}
 		val, err := p.evalScalar(arg, ec)
 		if err != nil {
 			return ActionCall{}, err

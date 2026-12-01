@@ -1,5 +1,6 @@
 <!doctype html>
 <html lang="en">
+
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -20,7 +21,11 @@
       --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
       --sans: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
     }
-    * { box-sizing: border-box; }
+
+    * {
+      box-sizing: border-box;
+    }
+
     body {
       margin: 0;
       font-family: var(--sans);
@@ -28,6 +33,7 @@
       color: var(--text);
       line-height: 1.45;
     }
+
     header {
       display: flex;
       flex-wrap: wrap;
@@ -38,6 +44,7 @@
       background: var(--panel);
       border-bottom: 1px solid var(--border);
     }
+
     .brand {
       display: flex;
       align-items: center;
@@ -45,6 +52,7 @@
       font-weight: 700;
       font-size: 15px;
     }
+
     .pill {
       display: inline-flex;
       align-items: center;
@@ -56,15 +64,29 @@
       border: 1px solid var(--border);
       color: var(--muted);
     }
-    .pill.ok { color: var(--ok); border-color: rgba(46, 204, 113, 0.4); }
-    .pill.warn { color: var(--warn); border-color: rgba(245, 166, 35, 0.4); }
-    .pill.err { color: var(--err); border-color: rgba(255, 92, 122, 0.45); }
+
+    .pill.ok {
+      color: var(--ok);
+      border-color: rgba(46, 204, 113, 0.4);
+    }
+
+    .pill.warn {
+      color: var(--warn);
+      border-color: rgba(245, 166, 35, 0.4);
+    }
+
+    .pill.err {
+      color: var(--err);
+      border-color: rgba(255, 92, 122, 0.45);
+    }
+
     .controls {
       display: flex;
       flex-wrap: wrap;
       gap: 8px;
       align-items: center;
     }
+
     label.inline {
       display: inline-flex;
       align-items: center;
@@ -72,7 +94,10 @@
       font-size: 12px;
       color: var(--muted);
     }
-    input, textarea, select {
+
+    input,
+    textarea,
+    select {
       background: #0d1429;
       color: var(--text);
       border: 1px solid var(--border);
@@ -81,7 +106,13 @@
       font-family: var(--sans);
       font-size: 13px;
     }
-    textarea, code, pre { font-family: var(--mono); }
+
+    textarea,
+    code,
+    pre {
+      font-family: var(--mono);
+    }
+
     button {
       background: var(--accent);
       color: #fff;
@@ -92,13 +123,22 @@
       font-weight: 600;
       cursor: pointer;
     }
-    button:hover { filter: brightness(1.08); }
+
+    button:hover {
+      filter: brightness(1.08);
+    }
+
     button.secondary {
       background: var(--panel-alt);
       border: 1px solid var(--border);
       color: var(--text);
     }
-    button.small { padding: 4px 9px; font-size: 12px; }
+
+    button.small {
+      padding: 4px 9px;
+      font-size: 12px;
+    }
+
     main {
       display: grid;
       grid-template-columns: 310px 1fr 370px;
@@ -106,9 +146,13 @@
       padding: 14px 18px;
       min-height: calc(100vh - 64px);
     }
+
     @media (max-width: 1120px) {
-      main { grid-template-columns: 1fr; }
+      main {
+        grid-template-columns: 1fr;
+      }
     }
+
     .card {
       background: var(--panel);
       border: 1px solid var(--border);
@@ -118,6 +162,7 @@
       flex-direction: column;
       gap: 10px;
     }
+
     .card h2 {
       margin: 0;
       font-size: 13px;
@@ -128,6 +173,7 @@
       justify-content: space-between;
       align-items: center;
     }
+
     .catalog-list {
       display: flex;
       flex-direction: column;
@@ -135,6 +181,7 @@
       max-height: 68vh;
       overflow-y: auto;
     }
+
     .tool-item {
       background: var(--panel-alt);
       border: 1px solid var(--border);
@@ -143,7 +190,11 @@
       cursor: pointer;
       transition: border-color 0.15s;
     }
-    .tool-item:hover { border-color: var(--accent); }
+
+    .tool-item:hover {
+      border-color: var(--accent);
+    }
+
     .tool-top {
       display: flex;
       justify-content: space-between;
@@ -152,8 +203,19 @@
       font-size: 13px;
       font-weight: 600;
     }
-    .tool-name { font-family: var(--mono); font-size: 11px; color: var(--accent); }
-    .tool-desc { font-size: 12px; color: var(--muted); margin-top: 3px; }
+
+    .tool-name {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--accent);
+    }
+
+    .tool-desc {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 3px;
+    }
+
     .badge {
       font-size: 10px;
       font-weight: 700;
@@ -163,12 +225,19 @@
       color: var(--accent);
       text-transform: uppercase;
     }
+
     .prompt-row {
       display: flex;
       gap: 8px;
       align-items: flex-start;
     }
-    .prompt-row textarea { flex: 1; min-height: 62px; resize: vertical; }
+
+    .prompt-row textarea {
+      flex: 1;
+      min-height: 62px;
+      resize: vertical;
+    }
+
     .canvas {
       background: #0d1429;
       border: 1px dashed var(--border);
@@ -176,8 +245,90 @@
       padding: 14px;
       min-height: 260px;
     }
-    .ui-stack { display: flex; flex-direction: column; gap: 10px; }
-    .ui-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+
+    .ui-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .ui-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: stretch;
+    }
+
+    .ui-row>* {
+      flex: 1 1 210px;
+    }
+
+    .ui-kpi {
+      background: linear-gradient(135deg, rgba(79, 140, 255, 0.14), rgba(46, 204, 113, 0.08));
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .ui-kpi-label {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+    }
+
+    .ui-kpi-value {
+      font-size: 26px;
+      font-weight: 800;
+      color: #fff;
+      line-height: 1.1;
+    }
+
+    .ui-kpi-sub {
+      font-size: 11px;
+      color: var(--ok);
+    }
+
+    .chart-wrap {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+      align-items: center;
+    }
+
+    .chart-legend {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 12px;
+      min-width: 130px;
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .legend-left {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      color: var(--text);
+    }
+
+    .legend-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 3px;
+      display: inline-block;
+      flex-shrink: 0;
+    }
+
     .ui-card {
       background: var(--panel);
       border: 1px solid var(--border);
@@ -187,12 +338,14 @@
       flex-direction: column;
       gap: 8px;
     }
+
     .ui-card-header {
       font-weight: 700;
       font-size: 15px;
       border-bottom: 1px solid var(--border);
       padding-bottom: 6px;
     }
+
     .ui-form {
       background: var(--panel-alt);
       border: 1px solid var(--border);
@@ -202,14 +355,32 @@
       flex-direction: column;
       gap: 8px;
     }
-    .ui-field { display: flex; flex-direction: column; gap: 3px; font-size: 12px; }
-    table.ui-table { width: 100%; border-collapse: collapse; font-size: 12px; }
-    table.ui-table th, table.ui-table td {
+
+    .ui-field {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      font-size: 12px;
+    }
+
+    table.ui-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+
+    table.ui-table th,
+    table.ui-table td {
       border: 1px solid var(--border);
       padding: 6px 8px;
       text-align: left;
     }
-    table.ui-table th { background: var(--panel-alt); color: var(--muted); }
+
+    table.ui-table th {
+      background: var(--panel-alt);
+      color: var(--muted);
+    }
+
     pre.codebox {
       margin: 0;
       background: #0d1429;
@@ -222,6 +393,7 @@
       max-height: 210px;
       overflow-y: auto;
     }
+
     .taxonomy-box {
       border-radius: 8px;
       padding: 10px;
@@ -229,8 +401,16 @@
       border: 1px solid var(--border);
       background: #0d1429;
     }
-    .taxonomy-box.ok { border-color: rgba(46, 204, 113, 0.5); }
-    .taxonomy-box.err { border-color: rgba(255, 92, 122, 0.6); background: rgba(255, 92, 122, 0.08); }
+
+    .taxonomy-box.ok {
+      border-color: rgba(46, 204, 113, 0.5);
+    }
+
+    .taxonomy-box.err {
+      border-color: rgba(255, 92, 122, 0.6);
+      background: rgba(255, 92, 122, 0.08);
+    }
+
     .state-bar {
       display: flex;
       flex-wrap: wrap;
@@ -240,6 +420,7 @@
     }
   </style>
 </head>
+
 <body>
   <header>
     <div class="brand">
@@ -249,7 +430,8 @@
     </div>
     <div class="controls">
       <label class="inline">Tenant <input id="tenantInput" value="demo" size="12"></label>
-      <label class="inline">Roles <input id="rolesInput" value="operator" size="16" placeholder="comma,separated"></label>
+      <label class="inline">Roles <input id="rolesInput" value="operator" size="16"
+          placeholder="comma,separated"></label>
       <button id="refreshCatalogBtn" class="secondary">Load Catalog</button>
     </div>
   </header>
@@ -270,7 +452,8 @@
         <button id="toggleCodeBtn" class="secondary small">Toggle OpenUI Code</button>
       </h2>
       <div class="prompt-row">
-        <textarea id="queryInput" placeholder="Describe the operational view or action (e.g., Show active records table and creation form)..."></textarea>
+        <textarea id="queryInput"
+          placeholder="Describe the operational view or action (e.g., Show active records table and creation form)..."></textarea>
         <div style="display:flex;flex-direction:column;gap:6px;">
           <button id="generateBtn">Generate UI</button>
           <button id="sampleBtn" class="secondary small">Load Sample</button>
@@ -280,7 +463,16 @@
       <div id="stateBar" class="state-bar"></div>
       <div id="parseErrors" class="taxonomy-box err" style="display:none;"></div>
       <div id="uiCanvas" class="canvas">
-        <div style="color:var(--muted);font-size:13px;">Load the catalog or click <strong>Generate UI</strong> (or <strong>Load Sample</strong>) to render interactive OpenUI components.</div>
+        <div style="color:var(--muted);font-size:13px;">Load the catalog or click <strong>Generate UI</strong> (or
+          <strong>Load Sample</strong>) to render interactive OpenUI components.</div>
+      </div>
+
+      <div id="liveVisualWrap" class="ui-card" style="display:none;">
+        <h2>
+          <span id="liveVisualTitle">Live Data Visualization</span>
+          <span id="liveVisualCount" class="badge">0 rows</span>
+        </h2>
+        <div id="liveVisualBody" class="ui-stack"></div>
       </div>
 
       <div id="codeViewerWrap" style="display:none;flex-direction:column;gap:8px;">
@@ -462,6 +654,7 @@
     }
 
     function applyParsedResponse(data) {
+      state.bindings = {};
       state.program = data.program || "";
       $("programInput").value = state.program;
       if (data.prompt) {
@@ -540,8 +733,13 @@
         return;
       }
       if (act.name === "@Run") {
-        const tool = act.tool || (act.args && act.args[0]) || "";
-        const mergedArgs = Object.assign({}, (act.args && typeof act.args[1] === "object" ? act.args[1] : {}), act.named_args || {});
+        let tool = act.tool || (act.args && act.args[0]) || "";
+        const compByName = state.components.find((c) => c.Name === tool);
+        if (compByName && compByName.ToolName) {
+          tool = compByName.ToolName;
+        }
+        const rawArgObj = act.args && act.args[1] && typeof act.args[1] === "object" && !Array.isArray(act.args[1]) ? act.args[1] : {};
+        const mergedArgs = Object.assign({}, rawArgObj, act.named_args || {});
         if (formInputs) {
           for (const [k, inp] of Object.entries(formInputs)) {
             if (inp.value !== "") mergedArgs[k] = inp.value;
@@ -553,14 +751,34 @@
       }
     }
 
+    function collectNodeActions(node) {
+      if (!node) return [];
+      const out = Array.isArray(node.actions) ? [...node.actions] : [];
+      for (const ch of node.children || []) {
+        if (ch && ch.type === "Action" && Array.isArray(ch.actions)) {
+          out.push(...ch.actions);
+        }
+      }
+      return out;
+    }
+
+    function findCatalogComponent(typeName, props) {
+      if (!typeName || !state.components.length) return null;
+      if (typeName === "List" && (!props || Object.keys(props).length === 0)) {
+        return null;
+      }
+      return state.components.find((c) => c.Name === typeName || c.ToolName === typeName) || null;
+    }
+
     function renderNode(node) {
       if (!node) return document.createTextNode("");
       const type = node.type || "element";
       const props = node.props || {};
       const children = node.children || [];
-      const actions = node.actions || [];
+      const actions = collectNodeActions(node);
+      const compMeta = findCatalogComponent(type, props);
 
-      if (type === "Stack" || type === "List" || type === "Row") {
+      if (type === "Stack" || (type === "List" && !compMeta) || type === "Row") {
         const el = document.createElement("div");
         el.className = type === "Row" ? "ui-row" : "ui-stack";
         for (const ch of children) el.appendChild(renderNode(ch));
@@ -596,26 +814,53 @@
         return renderChartNode(props, children);
       }
 
-      if (type === "Button") {
+      if (type === "KPI" || type === "Metric" || type === "Stat") {
+        return renderKPINode(props);
+      }
+
+      if (type === "Button" || type === "button") {
         const btn = document.createElement("button");
         btn.textContent = resolveDynamicText(props) || "Run";
+        const childActions = [];
+        for (const ch of children) {
+          childActions.push(...collectNodeActions(ch));
+          const childMeta = findCatalogComponent(ch && ch.type, ch && ch.props);
+          if (childMeta && childMeta.ToolName) {
+            childActions.push({ name: "@Run", tool: childMeta.ToolName, named_args: {} });
+          }
+        }
+        const effectiveActions = actions.length ? actions : childActions;
         btn.onclick = () => {
-          for (const act of actions) handleNodeAction(act, null);
+          if (effectiveActions.length > 0) {
+            for (const act of effectiveActions) handleNodeAction(act, null);
+            return;
+          }
+          if (props.tool) {
+            handleNodeAction({ name: "@Run", tool: props.tool, named_args: {} }, null);
+            return;
+          }
+          showRunError(400, {
+            code: "NO_ACTION_BOUND",
+            message: "Button has no @Run or @Set action in the generated OpenUI Lang program. Click 'Toggle OpenUI Code' to inspect."
+          });
         };
         return btn;
       }
 
-      if (type === "Form" || type === "Query" || type === "Mutation" || actions.length > 0 || props.tool) {
+      if (type === "Form" || type === "Query" || type === "Mutation" || compMeta || actions.length > 0 || props.tool) {
+        const effectiveTool = props.tool || (compMeta && compMeta.ToolName) || "";
         const wrap = document.createElement("div");
         wrap.className = "ui-form";
         const title = document.createElement("div");
         title.innerHTML = '<strong>' + escapeHtml(type) + "</strong>" +
-          (props.tool ? ' <span class="tool-name">' + escapeHtml(props.tool) + "</span>" : "");
+          (effectiveTool ? ' <span class="tool-name">' + escapeHtml(effectiveTool) + "</span>" : "");
         wrap.appendChild(title);
 
         const inputs = {};
+        const shownKeys = new Set();
         for (const [k, v] of Object.entries(props)) {
-          if (k === "tool" || k === "label" || k === "title" || k === "text") continue;
+          if (k === "tool" || k === "label" || k === "title" || k === "text" || k === "args" || k === "state_ref") continue;
+          shownKeys.add(k);
           const field = document.createElement("label");
           field.className = "ui-field";
           field.textContent = k;
@@ -625,10 +870,24 @@
           field.appendChild(inp);
           wrap.appendChild(field);
         }
+        if (compMeta && compMeta.Props && typeof compMeta.Props === "object") {
+          for (const k of Object.keys(compMeta.Props)) {
+            if (k.startsWith("_") || shownKeys.has(k)) continue;
+            const field = document.createElement("label");
+            field.className = "ui-field";
+            field.textContent = k;
+            const inp = document.createElement("input");
+            inp.value = "";
+            inputs[k] = inp;
+            field.appendChild(inp);
+            wrap.appendChild(field);
+          }
+        }
         for (const ch of children) wrap.appendChild(renderNode(ch));
-        for (const act of actions) {
+        const renderActions = actions.length > 0 ? actions : (effectiveTool ? [{ name: "@Run", tool: effectiveTool, named_args: {} }] : []);
+        for (const act of renderActions) {
           const btn = document.createElement("button");
-          btn.textContent = act.name === "@Run" ? "Execute " + (act.tool || props.tool || "") : act.name;
+          btn.textContent = act.name === "@Run" ? "Execute " + (act.tool || effectiveTool || "") : act.name;
           btn.onclick = () => handleNodeAction(act, inputs);
           wrap.appendChild(btn);
         }
@@ -678,26 +937,196 @@
       return tbl;
     }
 
+    const CHART_PALETTE = ["#4f8cff", "#2ecc71", "#f5a623", "#a78bfa", "#38bdf8", "#ff5c7a"];
+
+    function renderKPINode(props) {
+      const card = document.createElement("div");
+      card.className = "ui-kpi";
+      const label = props.label || props.title || (Array.isArray(props.args) && props.args[0]) || resolveDynamicText(props) || "Metric";
+      const val = props.value !== undefined ? props.value : (Array.isArray(props.args) && props.args.length > 1 ? props.args[1] : "—");
+      const sub = props.delta || props.sub || (Array.isArray(props.args) && props.args.length > 2 ? props.args[2] : "");
+      card.innerHTML =
+        '<div class="ui-kpi-label">' + escapeHtml(label) + '</div>' +
+        '<div class="ui-kpi-value">' + escapeHtml(val) + '</div>' +
+        (sub ? '<div class="ui-kpi-sub">' + escapeHtml(sub) + '</div>' : '');
+      return card;
+    }
+
     function renderChartNode(props, children) {
       const box = document.createElement("div");
       box.className = "ui-card";
-      box.innerHTML = '<div class="ui-card-header">' + escapeHtml(resolveDynamicText(props) || "Chart") + "</div>";
-      const vals = children.map((c) => Number(c.props && c.props.text)).filter((n) => !Number.isNaN(n));
+      const title = props.title || resolveDynamicText(props) || "Metrics Overview";
+      const kind = String(props.kind || props.chart_type || "bar").toLowerCase();
+      box.innerHTML = '<div class="ui-card-header">' + escapeHtml(title) + '</div>';
+
+      const items = children.flatMap((c) => (c && c.type === "List" && Array.isArray(c.children)) ? c.children : [c]);
+      let rawSeries = [];
+      if (Array.isArray(props.values)) rawSeries = props.values;
+      else if (Array.isArray(props.data)) rawSeries = props.data;
+      else if (Array.isArray(props.items)) rawSeries = props.items;
+      else rawSeries = items.map((c) => c && c.props && c.props.text);
+
+      const vals = rawSeries.map((v) => Number(v)).filter((n) => !Number.isNaN(n));
       if (!vals.length) {
         const note = document.createElement("div");
         note.style.cssText = "color:var(--muted);font-size:12px;";
-        note.textContent = "Chart container (provide numeric values to render SVG bars).";
+        note.textContent = "Chart container (pass numeric series via values:[...] or [10, 20, ...]).";
         box.appendChild(note);
         return box;
       }
-      const max = Math.max(...vals, 1);
-      const bars = vals.map((v, i) => {
-        const h = Math.round((v / max) * 70);
-        const x = i * 34 + 6;
-        return '<rect x="' + x + '" y="' + (80 - h) + '" width="24" height="' + h + '" rx="3" fill="#4f8cff"></rect>';
-      }).join("");
-      box.insertAdjacentHTML("beforeend", '<svg width="' + Math.max(vals.length * 34 + 12, 120) + '" height="90">' + bars + "</svg>");
+
+      const rawLabels = Array.isArray(props.labels) ? props.labels : [];
+      const labels = vals.map((_, i) => (rawLabels[i] !== undefined ? String(rawLabels[i]) : "#" + (i + 1)));
+
+      if (kind === "donut" || kind === "pie") {
+        box.insertAdjacentHTML("beforeend", buildDonutSVG(vals, labels));
+        return box;
+      }
+      if (kind === "line" || kind === "area") {
+        box.insertAdjacentHTML("beforeend", buildLineSVG(vals, labels));
+        return box;
+      }
+      box.insertAdjacentHTML("beforeend", buildBarSVG(vals, labels));
       return box;
+    }
+
+    function buildBarSVG(vals, labels) {
+      const w = Math.max(vals.length * 56 + 44, 280);
+      const h = 158;
+      const plotH = 104;
+      const top = 18;
+      const max = Math.max(...vals, 1);
+
+      const grid = [0, 0.5, 1].map((r) => {
+        const y = Math.round(top + plotH * (1 - r));
+        const tick = Math.round(max * r);
+        return '<line x1="30" y1="' + y + '" x2="' + (w - 10) + '" y2="' + y + '" stroke="#27345e" stroke-dasharray="3 3"/>' +
+          '<text x="24" y="' + (y + 3) + '" text-anchor="end" fill="#95a4cc" font-size="10">' + tick + '</text>';
+      }).join("");
+
+      const bars = vals.map((v, i) => {
+        const bh = Math.max(Math.round((v / max) * plotH), 2);
+        const x = 40 + i * 56;
+        const y = top + plotH - bh;
+        const color = CHART_PALETTE[i % CHART_PALETTE.length];
+        const lbl = labels[i].length > 8 ? labels[i].slice(0, 7) + "…" : labels[i];
+        return '<g>' +
+          '<rect x="' + x + '" y="' + y + '" width="34" height="' + bh + '" rx="5" fill="' + color + '" opacity="0.9">' +
+          '<title>' + escapeHtml(labels[i]) + ': ' + v + '</title></rect>' +
+          '<text x="' + (x + 17) + '" y="' + (y - 4) + '" text-anchor="middle" fill="#e6ecff" font-size="10" font-weight="700">' + v + '</text>' +
+          '<text x="' + (x + 17) + '" y="' + (top + plotH + 16) + '" text-anchor="middle" fill="#95a4cc" font-size="10">' + escapeHtml(lbl) + '</text>' +
+          '</g>';
+      }).join("");
+
+      return '<svg viewBox="0 0 ' + w + ' ' + h + '" style="width:100%;max-height:175px;">' + grid + bars + '</svg>';
+    }
+
+    function buildDonutSVG(vals, labels) {
+      const total = vals.reduce((a, b) => a + Math.max(b, 0), 0) || 1;
+      const r = 44;
+      const c = 2 * Math.PI * r;
+      let offset = 0;
+      const rings = vals.map((v, i) => {
+        const frac = Math.max(v, 0) / total;
+        const dash = frac * c;
+        const seg = '<circle cx="60" cy="60" r="' + r + '" fill="transparent" stroke="' + CHART_PALETTE[i % CHART_PALETTE.length] +
+          '" stroke-width="18" stroke-dasharray="' + dash.toFixed(2) + ' ' + c.toFixed(2) + '" stroke-dashoffset="' + (-offset).toFixed(2) +
+          '" transform="rotate(-90 60 60)"><title>' + escapeHtml(labels[i]) + ': ' + v + '</title></circle>';
+        offset += dash;
+        return seg;
+      }).join("");
+
+      const legend = vals.map((v, i) => {
+        const pct = Math.round((Math.max(v, 0) / total) * 100);
+        return '<div class="legend-item">' +
+          '<span class="legend-left"><span class="legend-dot" style="background:' + CHART_PALETTE[i % CHART_PALETTE.length] + '"></span>' + escapeHtml(labels[i]) + '</span>' +
+          '<strong>' + v + ' <small style="color:var(--muted);">(' + pct + '%)</small></strong></div>';
+      }).join("");
+
+      return '<div class="chart-wrap"><svg width="120" height="120" viewBox="0 0 120 120">' +
+        '<circle cx="60" cy="60" r="' + r + '" fill="transparent" stroke="#182244" stroke-width="18"/>' + rings +
+        '<text x="60" y="57" text-anchor="middle" fill="#fff" font-size="16" font-weight="800">' + total + '</text>' +
+        '<text x="60" y="71" text-anchor="middle" fill="#95a4cc" font-size="9">TOTAL</text>' +
+        '</svg><div class="chart-legend">' + legend + '</div></div>';
+    }
+
+    function buildLineSVG(vals, labels) {
+      const w = Math.max(vals.length * 56 + 44, 280);
+      const h = 154;
+      const plotH = 100;
+      const top = 18;
+      const max = Math.max(...vals, 1);
+      const pts = vals.map((v, i) => {
+        const x = vals.length === 1 ? w / 2 : 38 + (i * (w - 64)) / (vals.length - 1);
+        const y = top + plotH - Math.round((v / max) * plotH);
+        return { x, y, v, label: labels[i] };
+      });
+      const poly = pts.map((p) => p.x.toFixed(1) + "," + p.y.toFixed(1)).join(" ");
+      const area = pts[0].x.toFixed(1) + "," + (top + plotH) + " " + poly + " " + pts[pts.length - 1].x.toFixed(1) + "," + (top + plotH);
+      const dots = pts.map((p) =>
+        '<circle cx="' + p.x.toFixed(1) + '" cy="' + p.y.toFixed(1) + '" r="4.5" fill="#4f8cff" stroke="#fff" stroke-width="1.5"><title>' +
+        escapeHtml(p.label) + ': ' + p.v + '</title></circle>' +
+        '<text x="' + p.x.toFixed(1) + '" y="' + (p.y - 8) + '" text-anchor="middle" fill="#e6ecff" font-size="10">' + p.v + '</text>' +
+        '<text x="' + p.x.toFixed(1) + '" y="' + (top + plotH + 16) + '" text-anchor="middle" fill="#95a4cc" font-size="10">' + escapeHtml(p.label.slice(0, 8)) + '</text>'
+      ).join("");
+      return '<svg viewBox="0 0 ' + w + ' ' + h + '" style="width:100%;max-height:170px;">' +
+        '<line x1="28" y1="' + (top + plotH) + '" x2="' + (w - 10) + '" y2="' + (top + plotH) + '" stroke="#27345e"/>' +
+        '<polygon points="' + area + '" fill="rgba(79, 140, 255, 0.16)"/>' +
+        '<polyline fill="none" stroke="#4f8cff" stroke-width="2.5" points="' + poly + '"/>' + dots + '</svg>';
+    }
+
+    function extractRowsFromResult(result) {
+      if (Array.isArray(result)) return result;
+      if (result && typeof result === "object") {
+        for (const key of ["orders", "issues", "items", "entities", "records", "templates", "schemas", "results", "data"]) {
+          if (Array.isArray(result[key])) return result[key];
+        }
+      }
+      return null;
+    }
+
+    function renderLiveResultVisual(tool, result) {
+      const wrap = $("liveVisualWrap");
+      const body = $("liveVisualBody");
+      const rows = extractRowsFromResult(result);
+      if (!rows || !rows.length || typeof rows[0] !== "object") {
+        wrap.style.display = "none";
+        return;
+      }
+      wrap.style.display = "flex";
+      $("liveVisualTitle").textContent = "Live Result · " + tool;
+      $("liveVisualCount").textContent = rows.length + " rows";
+      body.innerHTML = "";
+
+      const kpiRow = document.createElement("div");
+      kpiRow.className = "ui-row";
+      kpiRow.appendChild(renderKPINode({ label: "Records Returned", value: rows.length, sub: tool }));
+
+      const groupField = ["state", "status", "priority", "entity_type", "assignment_type"].find((f) =>
+        rows.some((r) => r && r[f] !== undefined && r[f] !== "")
+      );
+      if (groupField) {
+        const counts = {};
+        for (const r of rows) {
+          const val = String((r && r[groupField]) || "unknown");
+          counts[val] = (counts[val] || 0) + 1;
+        }
+        const labels = Object.keys(counts);
+        const vals = labels.map((k) => counts[k]);
+        kpiRow.appendChild(renderKPINode({ label: "Distinct " + groupField, value: labels.length, sub: labels.slice(0, 3).join(", ") }));
+        body.appendChild(kpiRow);
+
+        const chartsRow = document.createElement("div");
+        chartsRow.className = "ui-row";
+        chartsRow.appendChild(renderChartNode({ title: "Breakdown by " + groupField + " (Donut)", kind: "donut", labels, values: vals }, []));
+        chartsRow.appendChild(renderChartNode({ title: "Breakdown by " + groupField + " (Bars)", kind: "bar", labels, values: vals }, []));
+        body.appendChild(chartsRow);
+      } else {
+        body.appendChild(kpiRow);
+      }
+
+      const tbl = renderTableNode({ rows: rows.slice(0, 20) }, []);
+      body.appendChild(tbl);
     }
 
     async function executeRun(tool, args) {
@@ -720,7 +1149,9 @@
         if (data.ok) {
           box.className = "taxonomy-box ok";
           box.innerHTML = '<strong>HTTP ' + res.status + ' · OK</strong><br>Tool <code>' + escapeHtml(tool) + "</code> completed cleanly.";
+          renderLiveResultVisual(tool, data.result);
         } else {
+          $("liveVisualWrap").style.display = "none";
           showRunError(res.status, data.typed_error || { code: "ERROR", message: data.error });
         }
       } catch (err) {
@@ -760,13 +1191,19 @@
     $("sampleBtn").onclick = () => {
       $("programInput").value = [
         "$filter = \"OPEN\"",
-        "root = Stack([hdr, actionsCard, metricsChart])",
-        "hdr = CardHeader(\"Operational Workbench\")",
-        "actionsCard = Card(\"Quick Actions\", [createBtn, setBtn, stateLabel])",
-        "createBtn = Button(\"Run work_orders.CreateOrder\", @Run(\"work_orders.CreateOrder\", {title: \"Inspect valve\"}))",
-        "setBtn = Button(\"Switch $filter to CLOSED\", @Set($filter, \"CLOSED\"))",
-        "stateLabel = $filter",
-        "metricsChart = Chart([12, 25, 18, 31])"
+        "root = Stack([hdr, kpis, chartsRow, actionsCard])",
+        "hdr = CardHeader(\"Operational Dashboard Preview\")",
+        "kpis = Row([kpi1, kpi2, kpi3])",
+        "kpi1 = KPI(\"Active Mode\", \"Live MCP\", \"streamable-http\")",
+        "kpi2 = KPI(\"Sample Volume\", 42, \"synthetic baseline\")",
+        "kpi3 = KPI(\"Prompt Savings\", \"78%\", \"vs raw JSON\")",
+        "chartsRow = Row([barChart, donutChart])",
+        "barChart = Chart(\"Weekly Volume\", labels: [\"Mon\", \"Tue\", \"Wed\", \"Thu\"], values: [12, 25, 18, 31], kind: \"bar\")",
+        "donutChart = Chart(\"State Breakdown\", labels: [\"Open\", \"In Progress\", \"Done\"], values: [14, 9, 19], kind: \"donut\")",
+        "actionsCard = Card(\"Quick Actions\", [Row([listBtn, setBtn]), stateLabel])",
+        "listBtn = Button(\"Load Real Orders (@Run)\", @Run(\"work_orders.ListOrders\", {}))",
+        "setBtn = Button(\"Switch $filter -> CLOSED\", @Set($filter, \"CLOSED\"))",
+        "stateLabel = $filter"
       ].join("\n");
       $("codeViewerWrap").style.display = "flex";
       parseManualProgram();
@@ -787,4 +1224,5 @@
     loadCatalog();
   </script>
 </body>
+
 </html>

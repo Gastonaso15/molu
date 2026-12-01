@@ -15,7 +15,7 @@ import (
 
 const (
 	defaultGeminiBaseURL = "https://generativelanguage.googleapis.com"
-	defaultGeminiModel   = "gemini-2.5-flash"
+	defaultGeminiModel   = "gemini-3.5-flash-lite"
 	defaultClaudeBaseURL = "https://api.anthropic.com"
 	defaultClaudeModel   = "claude-sonnet-4-20250514"
 	defaultClaudeVersion = "2023-06-01"

@@ -29,12 +29,12 @@ func TestGeminiClient_GenerateAndErrors(t *testing.T) {
 	}))
 	defer ts.Close()
 
-	client := NewGeminiClient(ts.URL, "gemini-2.5-flash", "gem-key-123", 2*time.Second)
+	client := NewGeminiClient(ts.URL, "", "gem-key-123", 2*time.Second)
 	out, err := client.Generate(context.Background(), "SYS_PROMPT", "USER_QUERY")
 	if err != nil {
 		t.Fatalf("Gemini Generate: %v", err)
 	}
-	if gotPath != "/v1beta/models/gemini-2.5-flash:generateContent" {
+	if gotPath != "/v1beta/models/gemini-3.5-flash-lite:generateContent" {
 		t.Errorf("unexpected path %q", gotPath)
 	}
 	if gotAPIKey != "gem-key-123" {
@@ -143,8 +143,12 @@ func TestNewLLMClientFromEnv(t *testing.T) {
 	if err != nil {
 		t.Fatalf("auto-detect gemini: %v", err)
 	}
-	if _, ok := c.(*GeminiClient); !ok {
+	gc, ok := c.(*GeminiClient)
+	if !ok {
 		t.Fatalf("expected *GeminiClient, got %T", c)
+	}
+	if gc.model != "gemini-3.5-flash-lite" {
+		t.Fatalf("expected default Gemini model gemini-3.5-flash-lite, got %q", gc.model)
 	}
 
 	c, err = NewLLMClientFromEnv(envMap(map[string]string{"OPENUI_LLM": "claude", "ANTHROPIC_API_KEY": "c-key"}))

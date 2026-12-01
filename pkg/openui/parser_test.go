@@ -251,3 +251,53 @@ func TestParse_ArithmeticAndCodeFences(t *testing.T) {
 		t.Fatalf("expected arithmetic result 14, got root=%+v errors=%v", res.Root, res.Errors)
 	}
 }
+
+func TestParse_SetActionPreservesTargetVarNameAndStateRef(t *testing.T) {
+	prog := `
+$filter = "OPEN"
+root = Stack([btn, lbl])
+btn = Button("Switch", @Set($filter, "CLOSED"))
+lbl = $filter
+`
+	res := Parse(prog)
+	if len(res.Errors) != 0 || res.Root == nil || len(res.Root.Children) != 2 {
+		t.Fatalf("unexpected parse result: root=%+v errs=%v", res.Root, res.Errors)
+	}
+	btn := res.Root.Children[0]
+	if len(btn.Actions) != 1 || btn.Actions[0].Name != "@Set" {
+		t.Fatalf("expected @Set action on btn, got %+v", btn.Actions)
+	}
+	if len(btn.Actions[0].Args) < 2 || btn.Actions[0].Args[0] != "$filter" || btn.Actions[0].Args[1] != "CLOSED" {
+		t.Fatalf("expected @Set args [$filter, CLOSED], got %#v", btn.Actions[0].Args)
+	}
+	lbl := res.Root.Children[1]
+	if lbl.Props["text"] != "OPEN" || lbl.Props["state_ref"] != "$filter" {
+		t.Fatalf("expected lbl props text=OPEN and state_ref=$filter, got %#v", lbl.Props)
+	}
+}
+
+func TestParse_ButtonWithNamedActionAndRefAction(t *testing.T) {
+	prog := `
+act = @Run("find", {entity: "asset"})
+root = Stack([b1, b2, b3])
+b1 = Button("Listar activos", act)
+b2 = Button("Buscar", onClick: @Run("list", {entity: "asset"}))
+b3 = Button("Fijar", action: @Set($mode, "live"))
+`
+	res := Parse(prog)
+	if len(res.Errors) != 0 || res.Root == nil || len(res.Root.Children) != 3 {
+		t.Fatalf("unexpected parse result: root=%+v errs=%v", res.Root, res.Errors)
+	}
+	b1 := res.Root.Children[0]
+	if len(b1.Actions) != 1 || b1.Actions[0].Name != "@Run" || b1.Actions[0].Tool != "find" {
+		t.Fatalf("expected b1 to inherit @Run find from ref act, got actions=%+v children=%+v", b1.Actions, b1.Children)
+	}
+	b2 := res.Root.Children[1]
+	if len(b2.Actions) != 1 || b2.Actions[0].Name != "@Run" || b2.Actions[0].Tool != "list" {
+		t.Fatalf("expected b2 to inherit @Run list from named arg onClick, got actions=%+v props=%+v", b2.Actions, b2.Props)
+	}
+	b3 := res.Root.Children[2]
+	if len(b3.Actions) != 1 || b3.Actions[0].Name != "@Set" || len(b3.Actions[0].Args) < 2 || b3.Actions[0].Args[0] != "$mode" {
+		t.Fatalf("expected b3 to inherit @Set from named arg action, got actions=%+v", b3.Actions)
+	}
+}
