@@ -80,4 +80,4 @@ De este modo:
 
 ## Histórico de verificación previa (26-nov-2026)
 
-El prototipo inicial de `pkg/openui` ya cuenta con protección contra bucles infinitos con `$variables` y entradas hostiles (límites `1 MiB` y `500` niveles), neutralidad verificada, rendimiento `< 10 ms` y concurrencia segura. Las 4 brechas documentadas entonces (`TestGeneratePrompt_Deterministic_KnownGap`, `TestMapToolCandidateToComponent_NamespacedVerbs_KnownGap`, `TestParse_ComponentCalls_KnownGap` y `TestParse_MultipleStatements_KnownGap`) pasan a ser los objetivos de las tareas T1–T3 del nuevo diseño desacoplado.
+El prototipo inicial de `pkg/openui` ya cuenta con protección contra bucles infinitos con `$variables` y entradas hostiles (límites `1 MiB` y `500` niveles), neutralidad verificada, rendimiento `< 10 ms` y concurrencia segura. Las 4 brechas documentadas entonces (`TestGeneratePrompt_Deterministic_KnownGap`, `TestMapToolCandidateToComponent_NamespacedVerbs_KnownGap`, `TestParse_ComponentCalls_KnownGap` y `TestParse_MultipleStatements_KnownGap`) pasan a ser los objetivos de las tareas T1–T3 del nuevo diseño desaco
