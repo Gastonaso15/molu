@@ -114,7 +114,7 @@ func TestLoadConfigFromEnv(t *testing.T) {
 }
 
 func TestDemoServer_HealthzAndIndex(t *testing.T) {
-	srv := newDemoServer(demoConfig{MoluTransport: "http", MoluURL: "http://localhost:8080"}, &stubMCPCaller{}, nil, errors.New("no api key"))
+	srv := newDemoServer(demoConfig{MoluTransport: "http", MoluURL: "http://localhost:8080", DefaultTenant: "acme"}, &stubMCPCaller{}, nil, errors.New("no api key"))
 	mux := srv.newMux()
 
 	req := httptest.NewRequest(http.MethodGet, "/healthz", nil)
@@ -129,6 +129,9 @@ func TestDemoServer_HealthzAndIndex(t *testing.T) {
 	}
 	if hz["status"] != "ok" || hz["llm_configured"] != false {
 		t.Fatalf("unexpected healthz payload: %+v", hz)
+	}
+	if hz["default_tenant"] != "acme" {
+		t.Fatalf("healthz must publish the default tenant for the UI, got %+v", hz["default_tenant"])
 	}
 
 	reqUI := httptest.NewRequest(http.MethodGet, "/", nil)

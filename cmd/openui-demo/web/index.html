@@ -514,6 +514,10 @@
       tools: [],
       components: [],
       bindings: {},
+      queryData: {},
+      queryErrors: [],
+      queryDone: false,
+      runToken: 0,
       root: null,
       promptPreview: "",
       program: ""
@@ -534,6 +538,9 @@
       try {
         const res = await fetch("/healthz");
         const data = await res.json();
+        // Use the server's configured tenant/roles (OPENUI_DEFAULT_TENANT/ROLES) instead of the hardcoded "demo".
+        if (data.default_tenant) $("tenantInput").value = data.default_tenant;
+        if (Array.isArray(data.default_roles) && data.default_roles.length) $("rolesInput").value = data.default_roles.join(", ");
         const badge = $("healthBadge");
         if (data.llm_configured) {
           badge.className = "pill ok";
@@ -705,7 +712,12 @@
           $("parseErrors").style.display = "none";
         }
         state.root = data.root || null;
+        state.queryData = {};
+        state.queryErrors = [];
+        state.queryDone = false;
+        const token = (state.runToken = (state.runToken || 0) + 1);
         renderElementTree();
+        if (state.root) autoRunQueries(state.root, token);
       }
 
       function showParseErrors(errs) {
@@ -812,6 +824,148 @@
           return state.components.find((c) => c.Name === typeName || c.ToolName === typeName) || null;
         }
 
+        // ---- Live data for generated views -------------------------------------------------
+        // The LLM emits read-only tool components (e.g. WorkOrdersListOrders(limit: 100)) plus
+        // Count/Filter over them, but nothing executes them. These helpers run the List* queries
+        // automatically and evaluate Count/Filter over the real rows, so KPIs, charts and tables
+        // show actual xolu data instead of empty or invented numbers.
+        const AUTO_QUERY_LIMIT = 6;
+        const NON_ARG_PROPS = new Set(["args", "text", "tool", "label", "title", "state_ref"]);
+
+        function isAutoQuery(comp) {
+          return !!comp && String(comp.Type || "").toLowerCase() !== "mutation" && /\.List[A-Z]/.test(comp.ToolName || "");
+        }
+
+        function queryArgs(props, comp) {
+          const allowed = new Set(extractSchemaFields(comp.Props).map((f) => f.name));
+          const defs = (comp.Props && comp.Props.properties) || {};
+          const out = {};
+          for (const [k, v] of Object.entries(props || {})) {
+            if (NON_ARG_PROPS.has(k) || !allowed.has(k) || v === "" || v === null || typeof v === "object") continue;
+            let val = v;
+            const d = defs[k] || {};
+            // The model often asks for limit: 1000 and the tool caps it (CONTRACT_VIOLATION): clamp to the schema.
+            if (typeof val === "number") {
+              if (typeof d.maximum === "number" && val > d.maximum) val = d.maximum;
+              if (typeof d.minimum === "number" && val < d.minimum) val = d.minimum;
+            }
+            out[k] = val;
+          }
+          return out;
+        }
+
+        function queryKey(tool, args) { return tool + "|" + JSON.stringify(args || {}); }
+
+        function collectQueryNodes(v, out) {
+          if (!v || typeof v !== "object") return;
+          if (Array.isArray(v)) { v.forEach((x) => collectQueryNodes(x, out)); return; }
+          if (typeof v.type === "string") {
+            const comp = findCatalogComponent(v.type, v.props);
+            if (isAutoQuery(comp)) out.push({ tool: comp.ToolName, args: queryArgs(v.props, comp) });
+          }
+          for (const x of Object.values(v)) collectQueryNodes(x, out);
+        }
+
+        async function autoRunQueries(root, token) {
+          const found = [];
+          collectQueryNodes(root, found);
+          let ran = 0;
+          for (const q of found) {
+            const key = queryKey(q.tool, q.args);
+            if (state.queryData[key] || ran >= AUTO_QUERY_LIMIT) continue;
+            ran++;
+            try {
+              const { tenant, roles } = currentContext();
+              const res = await fetch("/api/run", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ tenant, roles, tool: q.tool, args: q.args })
+              });
+              const data = await res.json();
+              if (token !== state.runToken) return; // a newer program replaced this one
+              if (data.ok) {
+                state.queryData[key] = extractRowsFromResult(data.result) || [];
+              } else {
+                const te = data.typed_error || {};
+                state.queryErrors.push(q.tool + ": " + (te.code || "error") + (te.message ? " — " + te.message : ""));
+              }
+            } catch (err) {
+              state.queryErrors.push(q.tool + ": " + err.message);
+            }
+          }
+          if (token !== state.runToken) return;
+          state.queryDone = true;
+          renderElementTree();
+        }
+
+        function liveDataNote() {
+          const note = document.createElement("div");
+          note.style.cssText = "color:var(--muted);font-size:12px;";
+          if (!state.queryDone) {
+            note.textContent = "Loading live data…";
+          } else {
+            note.textContent = "No live data: " + (state.queryErrors[0] || "the query returned no rows.");
+          }
+          return note;
+        }
+
+        function rowsForNode(node) {
+          const comp = node && findCatalogComponent(node.type, node.props);
+          return isAutoQuery(comp) ? (state.queryData[queryKey(comp.ToolName, queryArgs(node.props, comp))] || null) : null;
+        }
+
+        function rowsForField(field) {
+          return Object.values(state.queryData).find((r) => Array.isArray(r) && r.length && field in r[0]) || null;
+        }
+
+        function evalRows(src) {
+          if (!src || typeof src !== "object") return null;
+          if (src.type === "Filter") {
+            const field = String((src.props || {}).on || "").split(".").pop();
+            const rows = rowsForField(field);
+            if (!rows) return null;
+            const where = (src.props || {}).where;
+            return rows.filter((r) => String(r[field]) === String(where));
+          }
+          return rowsForNode(src);
+        }
+
+        function evalNumber(v) {
+          if (typeof v === "number") return v;
+          if (typeof v === "string") return Number(v);
+          if (v && typeof v === "object" && v.type === "Count") {
+            const rows = evalRows((v.props || {}).of);
+            return rows ? rows.length : NaN;
+          }
+          return NaN;
+        }
+
+        // Chart values built from Count(Filter(on: x.field, ...)): replace the model's guessed
+        // categories with the real distinct values of that field and their counts.
+        function liveChartSeries(props) {
+          const vals = Array.isArray(props.values) ? props.values : null;
+          if (!vals || !vals.some((v) => v && typeof v === "object")) return null;
+          const filters = vals.map((v) => (v && v.type === "Count" && v.props && v.props.of && v.props.of.type === "Filter") ? v.props.of.props : null);
+          if (filters.every(Boolean)) {
+            const field = String(filters[0].on || "").split(".").pop();
+            const rows = rowsForField(field);
+            if (!rows) return { pending: true };
+            const counts = new Map();
+            for (const r of rows) {
+              const k = r[field] === undefined || r[field] === null ? "—" : String(r[field]);
+              counts.set(k, (counts.get(k) || 0) + 1);
+            }
+            return { labels: [...counts.keys()], values: [...counts.values()] };
+          }
+          const nums = vals.map(evalNumber);
+          return nums.every(Number.isFinite) ? { labels: props.labels || [], values: nums } : { pending: true };
+        }
+
+        function slimRows(rows) {
+          const keys = Object.keys(rows[0] || {}).filter((k) => rows[0][k] === null || typeof rows[0][k] !== "object").slice(0, 7);
+          return rows.slice(0, 20).map((r) => Object.fromEntries(keys.map((k) => [k, r[k]])));
+        }
+
         function renderNode(node) {
           if (!node) return document.createTextNode("");
           const type = node.type || "element";
@@ -857,7 +1011,7 @@
           }
 
           if (type === "KPI" || type === "Metric" || type === "Stat") {
-            return renderKPINode(props);
+            return renderKPINode(props, children);
           }
 
           if (type === "Button" || type === "button") {
@@ -897,6 +1051,10 @@
             title.innerHTML = '<strong>' + escapeHtml(type) + "</strong>" +
               (effectiveTool ? ' <span class="tool-name">' + escapeHtml(effectiveTool) + "</span>" : "");
             wrap.appendChild(title);
+            const liveRows = rowsForNode(node);
+            if (liveRows && liveRows.length) {
+              wrap.appendChild(renderTableNode({ rows: slimRows(liveRows) }, []));
+            }
 
             const inputs = {};
             const shownKeys = new Set();
@@ -984,11 +1142,18 @@
 
           const CHART_PALETTE = ["#4f8cff", "#2ecc71", "#f5a623", "#a78bfa", "#38bdf8", "#ff5c7a"];
 
-          function renderKPINode(props) {
+          function renderKPINode(props, children) {
             const card = document.createElement("div");
             card.className = "ui-kpi";
             const label = props.label || props.title || (Array.isArray(props.args) && props.args[0]) || resolveDynamicText(props) || "Metric";
-            const val = props.value !== undefined ? props.value : (Array.isArray(props.args) && props.args.length > 1 ? props.args[1] : "—");
+            let val = props.value !== undefined ? props.value : (Array.isArray(props.args) && props.args.length > 1 ? props.args[1] : "—");
+            // KPI("Total", Count(of: query)): evaluate against the live rows once they are loaded.
+            const dyn = (children || []).find((c) => c && c.type === "Count") ||
+              (val && typeof val === "object" ? val : null);
+            if (dyn) {
+              const n = evalNumber(dyn);
+              val = Number.isFinite(n) ? n : (state.queryDone ? "—" : "…");
+            }
             const sub = props.delta || props.sub || (Array.isArray(props.args) && props.args.length > 2 ? props.args[2] : "");
             card.innerHTML =
               '<div class="ui-kpi-label">' + escapeHtml(label) + '</div>' +
@@ -1003,6 +1168,13 @@
             const title = props.title || resolveDynamicText(props) || "Metrics Overview";
             const kind = String(props.kind || props.chart_type || "bar").toLowerCase();
             box.innerHTML = '<div class="ui-card-header">' + escapeHtml(title) + '</div>';
+
+            const live = liveChartSeries(props);
+            if (live && live.pending) {
+              box.appendChild(liveDataNote());
+              return box;
+            }
+            if (live) props = Object.assign({}, props, { values: live.values, labels: live.labels });
 
             const items = children.flatMap((c) => (c && c.type === "List" && Array.isArray(c.children)) ? c.children : [c]);
             let rawSeries = [];
@@ -1126,6 +1298,9 @@
               for (const key of ["orders", "issues", "items", "entities", "records", "templates", "schemas", "results", "data"]) {
                 if (Array.isArray(result[key])) return result[key];
               }
+              // Other List* tools (crews, warehouses, consumables, low_stock...) name the array differently.
+              const firstList = Object.values(result).find((v) => Array.isArray(v));
+              if (firstList) return firstList;
             }
             return null;
           }
@@ -1382,8 +1557,8 @@
             executeRun(tool, args);
           };
 
-          refreshHealth();
-          loadCatalog();
+          // Health first: it fills in the default tenant/roles the catalog request needs.
+          refreshHealth().finally(loadCatalog);
   </script>
 </body>
 

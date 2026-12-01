@@ -204,6 +204,8 @@ func (s *demoServer) handleHealthz(w http.ResponseWriter, _ *http.Request) {
 		"status":         "ok",
 		"transport":      s.cfg.MoluTransport,
 		"llm_configured": s.llm != nil,
+		"default_tenant": s.cfg.DefaultTenant,
+		"default_roles":  s.cfg.DefaultRoles,
 	}
 	if s.llmErr != nil {
 		payload["llm_error"] = s.llmErr.Error()
