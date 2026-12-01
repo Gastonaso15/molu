@@ -464,7 +464,8 @@
       <div id="parseErrors" class="taxonomy-box err" style="display:none;"></div>
       <div id="uiCanvas" class="canvas">
         <div style="color:var(--muted);font-size:13px;">Load the catalog or click <strong>Generate UI</strong> (or
-          <strong>Load Sample</strong>) to render interactive OpenUI components.</div>
+          <strong>Load Sample</strong>) to render interactive OpenUI components.
+        </div>
       </div>
 
       <div id="liveVisualWrap" class="ui-card" style="display:none;">
@@ -574,6 +575,39 @@
       }
     }
 
+    function extractSchemaFields(schema) {
+      if (!schema || typeof schema !== "object") return [];
+      const raw = schema.properties && typeof schema.properties === "object" ? schema.properties : schema;
+      const req = new Set(Array.isArray(schema.required) ? schema.required : []);
+      const skip = new Set(["type", "required", "additionalProperties", "$schema", "properties"]);
+      const fields = [];
+      for (const [k, def] of Object.entries(raw)) {
+        if (k.startsWith("_") || (raw === schema && skip.has(k))) continue;
+        fields.push({
+          name: k,
+          type: (def && typeof def === "object" && def.type) ? String(def.type) : "string",
+          required: req.has(k)
+        });
+      }
+      return fields;
+    }
+
+    function coerceInputValue(raw, schemaType) {
+      if (raw === "" || raw === null || raw === undefined) return raw;
+      if (schemaType === "integer" || schemaType === "number") {
+        const n = Number(raw);
+        if (!Number.isNaN(n)) return n;
+      }
+      if (schemaType === "boolean") {
+        if (String(raw).toLowerCase() === "true") return true;
+        if (String(raw).toLowerCase() === "false") return false;
+      }
+      if (schemaType === "object" || schemaType === "array") {
+        try { return JSON.parse(raw); } catch (_) { return raw; }
+      }
+      return raw;
+    }
+
     function renderCatalog() {
       const filter = ($("catalogFilter").value || "").trim().toLowerCase();
       const box = $("catalogList");
@@ -602,626 +636,762 @@
             for (const k of Object.keys(comp.Props)) {
               if (!k.startsWith("_")) template[k] = "";
             }
-          }
-          $("runArgsInput").value = JSON.stringify(template, null, 2);
-        };
-        box.appendChild(div);
-      }
-    }
-
-    async function generateUI() {
-      const { tenant, roles } = currentContext();
-      const query = ($("queryInput").value || "").trim();
-      if (!query) return;
-      $("uiCanvas").innerHTML = '<div style="color:var(--muted);font-size:13px;">Generating OpenUI Lang...</div>';
-      $("parseErrors").style.display = "none";
-      try {
-        const res = await fetch("/api/generate", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ tenant, roles, query })
-        });
-        const data = await res.json();
-        if (!res.ok) {
-          $("uiCanvas").innerHTML = "";
-          showParseErrors([data.code ? data.code + ": " + data.error : (data.error || "Generation failed")]);
-          return;
+            for (const f of extractSchemaFields(comp.Props)) {
+              if (f.type === "integer" || f.type === "number") template[f.name] = 0;
+              else if (f.type === "boolean") template[f.name] = false;
+              else if (f.type === "object") template[f.name] = {};
+              else if (f.type === "array") template[f.name] = [];
+              else template[f.name] = "";
+            }
+            $("runArgsInput").value = JSON.stringify(template, null, 2);
+          };
+          box.appendChild(div);
         }
-        applyParsedResponse(data);
-      } catch (err) {
-        showParseErrors([err.message]);
       }
-    }
 
-    async function parseManualProgram() {
-      const program = $("programInput").value || "";
-      $("parseErrors").style.display = "none";
-      try {
-        const res = await fetch("/api/parse", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ program })
-        });
-        const data = await res.json();
-        if (!res.ok) {
-          showParseErrors([data.error || "Parse error"]);
-          return;
-        }
-        applyParsedResponse(data);
-      } catch (err) {
-        showParseErrors([err.message]);
-      }
-    }
-
-    function applyParsedResponse(data) {
-      state.bindings = {};
-      state.program = data.program || "";
-      $("programInput").value = state.program;
-      if (data.prompt) {
-        state.promptPreview = data.prompt;
-        $("promptPreview").textContent = data.prompt;
-      }
-      if (data.parse_errors && data.parse_errors.length) {
-        showParseErrors(data.parse_errors);
-      } else {
+      async function generateUI() {
+        const { tenant, roles } = currentContext();
+        const query = ($("queryInput").value || "").trim();
+        if (!query) return;
+        $("uiCanvas").innerHTML = '<div style="color:var(--muted);font-size:13px;">Generating OpenUI Lang...</div>';
         $("parseErrors").style.display = "none";
-      }
-      state.root = data.root || null;
-      renderElementTree();
-    }
-
-    function showParseErrors(errs) {
-      const el = $("parseErrors");
-      el.style.display = "block";
-      el.innerHTML = "<strong>Diagnostics:</strong><br>" + errs.map(escapeHtml).join("<br>");
-    }
-
-    function renderStateBar() {
-      const bar = $("stateBar");
-      bar.innerHTML = "";
-      const keys = Object.keys(state.bindings);
-      if (!keys.length) return;
-      for (const k of keys) {
-        const span = document.createElement("span");
-        span.className = "pill";
-        span.textContent = "$" + k + " = " + JSON.stringify(state.bindings[k]);
-        bar.appendChild(span);
-      }
-    }
-
-    function renderElementTree() {
-      renderStateBar();
-      const canvas = $("uiCanvas");
-      canvas.innerHTML = "";
-      if (!state.root) {
-        canvas.innerHTML = '<div style="color:var(--muted);font-size:13px;">No root ElementNode parsed.</div>';
-        return;
-      }
-      canvas.appendChild(renderNode(state.root));
-    }
-
-    function resolveDynamicText(props) {
-      if (!props) return "";
-      if (props.state_ref) {
-        const key = String(props.state_ref).replace(/^\$/, "");
-        if (Object.prototype.hasOwnProperty.call(state.bindings, key)) {
-          return String(state.bindings[key]);
-        }
-      }
-      if (props.text !== undefined && props.text !== null) return String(props.text);
-      if (props.title !== undefined && props.title !== null) return String(props.title);
-      if (props.label !== undefined && props.label !== null) return String(props.label);
-      return "";
-    }
-
-    function handleNodeAction(act, formInputs) {
-      if (!act) return;
-      if (act.name === "@Set") {
-        const rawKey = String((act.args && act.args[0]) || "").replace(/^\$/, "");
-        if (rawKey) {
-          state.bindings[rawKey] = act.args && act.args.length > 1 ? act.args[1] : null;
-          renderElementTree();
-        }
-        return;
-      }
-      if (act.name === "@Reset") {
-        const rawKey = String((act.args && act.args[0]) || "").replace(/^\$/, "");
-        if (rawKey) {
-          delete state.bindings[rawKey];
-          renderElementTree();
-        }
-        return;
-      }
-      if (act.name === "@Run") {
-        let tool = act.tool || (act.args && act.args[0]) || "";
-        const compByName = state.components.find((c) => c.Name === tool);
-        if (compByName && compByName.ToolName) {
-          tool = compByName.ToolName;
-        }
-        const rawArgObj = act.args && act.args[1] && typeof act.args[1] === "object" && !Array.isArray(act.args[1]) ? act.args[1] : {};
-        const mergedArgs = Object.assign({}, rawArgObj, act.named_args || {});
-        if (formInputs) {
-          for (const [k, inp] of Object.entries(formInputs)) {
-            if (inp.value !== "") mergedArgs[k] = inp.value;
-          }
-        }
-        $("runToolInput").value = tool;
-        $("runArgsInput").value = JSON.stringify(mergedArgs, null, 2);
-        executeRun(tool, mergedArgs);
-      }
-    }
-
-    function collectNodeActions(node) {
-      if (!node) return [];
-      const out = Array.isArray(node.actions) ? [...node.actions] : [];
-      for (const ch of node.children || []) {
-        if (ch && ch.type === "Action" && Array.isArray(ch.actions)) {
-          out.push(...ch.actions);
-        }
-      }
-      return out;
-    }
-
-    function findCatalogComponent(typeName, props) {
-      if (!typeName || !state.components.length) return null;
-      if (typeName === "List" && (!props || Object.keys(props).length === 0)) {
-        return null;
-      }
-      return state.components.find((c) => c.Name === typeName || c.ToolName === typeName) || null;
-    }
-
-    function renderNode(node) {
-      if (!node) return document.createTextNode("");
-      const type = node.type || "element";
-      const props = node.props || {};
-      const children = node.children || [];
-      const actions = collectNodeActions(node);
-      const compMeta = findCatalogComponent(type, props);
-
-      if (type === "Stack" || (type === "List" && !compMeta) || type === "Row") {
-        const el = document.createElement("div");
-        el.className = type === "Row" ? "ui-row" : "ui-stack";
-        for (const ch of children) el.appendChild(renderNode(ch));
-        return el;
-      }
-
-      if (type === "CardHeader") {
-        const el = document.createElement("div");
-        el.className = "ui-card-header";
-        el.textContent = resolveDynamicText(props) || "Section";
-        return el;
-      }
-
-      if (type === "Card") {
-        const el = document.createElement("div");
-        el.className = "ui-card";
-        const heading = resolveDynamicText(props);
-        if (heading) {
-          const h = document.createElement("div");
-          h.className = "ui-card-header";
-          h.textContent = heading;
-          el.appendChild(h);
-        }
-        for (const ch of children) el.appendChild(renderNode(ch));
-        return el;
-      }
-
-      if (type === "Table") {
-        return renderTableNode(props, children);
-      }
-
-      if (type === "Chart") {
-        return renderChartNode(props, children);
-      }
-
-      if (type === "KPI" || type === "Metric" || type === "Stat") {
-        return renderKPINode(props);
-      }
-
-      if (type === "Button" || type === "button") {
-        const btn = document.createElement("button");
-        btn.textContent = resolveDynamicText(props) || "Run";
-        const childActions = [];
-        for (const ch of children) {
-          childActions.push(...collectNodeActions(ch));
-          const childMeta = findCatalogComponent(ch && ch.type, ch && ch.props);
-          if (childMeta && childMeta.ToolName) {
-            childActions.push({ name: "@Run", tool: childMeta.ToolName, named_args: {} });
-          }
-        }
-        const effectiveActions = actions.length ? actions : childActions;
-        btn.onclick = () => {
-          if (effectiveActions.length > 0) {
-            for (const act of effectiveActions) handleNodeAction(act, null);
-            return;
-          }
-          if (props.tool) {
-            handleNodeAction({ name: "@Run", tool: props.tool, named_args: {} }, null);
-            return;
-          }
-          showRunError(400, {
-            code: "NO_ACTION_BOUND",
-            message: "Button has no @Run or @Set action in the generated OpenUI Lang program. Click 'Toggle OpenUI Code' to inspect."
+        try {
+          const res = await fetch("/api/generate", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ tenant, roles, query })
           });
-        };
-        return btn;
+          const data = await res.json();
+          if (!res.ok) {
+            $("uiCanvas").innerHTML = "";
+            showParseErrors([data.code ? data.code + ": " + data.error : (data.error || "Generation failed")]);
+            return;
+          }
+          applyParsedResponse(data);
+        } catch (err) {
+          showParseErrors([err.message]);
+        }
       }
 
-      if (type === "Form" || type === "Query" || type === "Mutation" || compMeta || actions.length > 0 || props.tool) {
-        const effectiveTool = props.tool || (compMeta && compMeta.ToolName) || "";
-        const wrap = document.createElement("div");
-        wrap.className = "ui-form";
-        const title = document.createElement("div");
-        title.innerHTML = '<strong>' + escapeHtml(type) + "</strong>" +
-          (effectiveTool ? ' <span class="tool-name">' + escapeHtml(effectiveTool) + "</span>" : "");
-        wrap.appendChild(title);
-
-        const inputs = {};
-        const shownKeys = new Set();
-        for (const [k, v] of Object.entries(props)) {
-          if (k === "tool" || k === "label" || k === "title" || k === "text" || k === "args" || k === "state_ref") continue;
-          shownKeys.add(k);
-          const field = document.createElement("label");
-          field.className = "ui-field";
-          field.textContent = k;
-          const inp = document.createElement("input");
-          inp.value = v !== null && v !== undefined ? String(v) : "";
-          inputs[k] = inp;
-          field.appendChild(inp);
-          wrap.appendChild(field);
+      async function parseManualProgram() {
+        const program = $("programInput").value || "";
+        $("parseErrors").style.display = "none";
+        try {
+          const res = await fetch("/api/parse", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ program })
+          });
+          const data = await res.json();
+          if (!res.ok) {
+            showParseErrors([data.error || "Parse error"]);
+            return;
+          }
+          applyParsedResponse(data);
+        } catch (err) {
+          showParseErrors([err.message]);
         }
-        if (compMeta && compMeta.Props && typeof compMeta.Props === "object") {
-          for (const k of Object.keys(compMeta.Props)) {
-            if (k.startsWith("_") || shownKeys.has(k)) continue;
-            const field = document.createElement("label");
-            field.className = "ui-field";
-            field.textContent = k;
-            const inp = document.createElement("input");
-            inp.value = "";
-            inputs[k] = inp;
-            field.appendChild(inp);
-            wrap.appendChild(field);
+      }
+
+      function applyParsedResponse(data) {
+        state.bindings = {};
+        state.program = data.program || "";
+        $("programInput").value = state.program;
+        if (data.prompt) {
+          state.promptPreview = data.prompt;
+          $("promptPreview").textContent = data.prompt;
+        }
+        if (data.parse_errors && data.parse_errors.length) {
+          showParseErrors(data.parse_errors);
+        } else {
+          $("parseErrors").style.display = "none";
+        }
+        state.root = data.root || null;
+        renderElementTree();
+      }
+
+      function showParseErrors(errs) {
+        const el = $("parseErrors");
+        el.style.display = "block";
+        el.innerHTML = "<strong>Diagnostics:</strong><br>" + errs.map(escapeHtml).join("<br>");
+      }
+
+      function renderStateBar() {
+        const bar = $("stateBar");
+        bar.innerHTML = "";
+        const keys = Object.keys(state.bindings);
+        if (!keys.length) return;
+        for (const k of keys) {
+          const span = document.createElement("span");
+          span.className = "pill";
+          span.textContent = "$" + k + " = " + JSON.stringify(state.bindings[k]);
+          bar.appendChild(span);
+        }
+      }
+
+      function renderElementTree() {
+        renderStateBar();
+        const canvas = $("uiCanvas");
+        canvas.innerHTML = "";
+        if (!state.root) {
+          canvas.innerHTML = '<div style="color:var(--muted);font-size:13px;">No root ElementNode parsed.</div>';
+          return;
+        }
+        canvas.appendChild(renderNode(state.root));
+      }
+
+      function resolveDynamicText(props) {
+        if (!props) return "";
+        if (props.state_ref) {
+          const key = String(props.state_ref).replace(/^\$/, "");
+          if (Object.prototype.hasOwnProperty.call(state.bindings, key)) {
+            return String(state.bindings[key]);
           }
         }
-        for (const ch of children) wrap.appendChild(renderNode(ch));
-        const renderActions = actions.length > 0 ? actions : (effectiveTool ? [{ name: "@Run", tool: effectiveTool, named_args: {} }] : []);
-        for (const act of renderActions) {
-          const btn = document.createElement("button");
-          btn.textContent = act.name === "@Run" ? "Execute " + (act.tool || effectiveTool || "") : act.name;
-          btn.onclick = () => handleNodeAction(act, inputs);
-          wrap.appendChild(btn);
+        if (props.text !== undefined && props.text !== null) return String(props.text);
+        if (props.title !== undefined && props.title !== null) return String(props.title);
+        if (props.label !== undefined && props.label !== null) return String(props.label);
+        return "";
+      }
+
+      function handleNodeAction(act, formInputs) {
+        if (!act) return;
+        if (act.name === "@Set") {
+          const rawKey = String((act.args && act.args[0]) || "").replace(/^\$/, "");
+          if (rawKey) {
+            state.bindings[rawKey] = act.args && act.args.length > 1 ? act.args[1] : null;
+            renderElementTree();
+          }
+          return;
         }
-        return wrap;
-      }
-
-      const span = document.createElement("div");
-      const txt = resolveDynamicText(props);
-      span.textContent = txt || (children.length ? "" : JSON.stringify(props));
-      for (const ch of children) span.appendChild(renderNode(ch));
-      return span;
-    }
-
-    function renderTableNode(props, children) {
-      const tbl = document.createElement("table");
-      tbl.className = "ui-table";
-      const rows = Array.isArray(props.rows) ? props.rows : [];
-      if (rows.length > 0 && typeof rows[0] === "object") {
-        const cols = Object.keys(rows[0]);
-        const thead = document.createElement("thead");
-        thead.innerHTML = "<tr>" + cols.map((c) => "<th>" + escapeHtml(c) + "</th>").join("") + "</tr>";
-        tbl.appendChild(thead);
-        const tbody = document.createElement("tbody");
-        for (const row of rows) {
-          const tr = document.createElement("tr");
-          tr.innerHTML = cols.map((c) => "<td>" + escapeHtml(String(row[c] ?? "")) + "</td>").join("");
-          tbody.appendChild(tr);
+        if (act.name === "@Reset") {
+          const rawKey = String((act.args && act.args[0]) || "").replace(/^\$/, "");
+          if (rawKey) {
+            delete state.bindings[rawKey];
+            renderElementTree();
+          }
+          return;
         }
-        tbl.appendChild(tbody);
-        return tbl;
-      }
-      const tbody = document.createElement("tbody");
-      if (children.length === 0) {
-        const tr = document.createElement("tr");
-        tr.innerHTML = '<td style="color:var(--muted);">Table (' + escapeHtml(props.text || "empty") + ")</td>";
-        tbody.appendChild(tr);
-      } else {
-        for (const ch of children) {
-          const tr = document.createElement("tr");
-          const td = document.createElement("td");
-          td.appendChild(renderNode(ch));
-          tr.appendChild(td);
-          tbody.appendChild(tr);
+        if (act.name === "@Run") {
+          let tool = act.tool || (act.args && act.args[0]) || "";
+          const compByName = state.components.find((c) => c.Name === tool);
+          if (compByName && compByName.ToolName) {
+            tool = compByName.ToolName;
+          }
+          const rawArgObj = act.args && act.args[1] && typeof act.args[1] === "object" && !Array.isArray(act.args[1]) ? act.args[1] : {};
+          const mergedArgs = Object.assign({}, rawArgObj, act.named_args || {});
+          if (formInputs) {
+            for (const [k, inp] of Object.entries(formInputs)) {
+              if (inp.value !== "") mergedArgs[k] = inp.value;
+              for (const [k, entry] of Object.entries(formInputs)) {
+                const inp = entry && entry.el ? entry.el : entry;
+                const fType = (entry && entry.type) || "string";
+                if (inp && inp.value !== "") {
+                  mergedArgs[k] = coerceInputValue(inp.value, fType);
+                }
+              }
+            }
+            $("runToolInput").value = tool;
+            $("runArgsInput").value = JSON.stringify(mergedArgs, null, 2);
+            executeRun(tool, mergedArgs);
+          }
         }
-      }
-      tbl.appendChild(tbody);
-      return tbl;
-    }
 
-    const CHART_PALETTE = ["#4f8cff", "#2ecc71", "#f5a623", "#a78bfa", "#38bdf8", "#ff5c7a"];
-
-    function renderKPINode(props) {
-      const card = document.createElement("div");
-      card.className = "ui-kpi";
-      const label = props.label || props.title || (Array.isArray(props.args) && props.args[0]) || resolveDynamicText(props) || "Metric";
-      const val = props.value !== undefined ? props.value : (Array.isArray(props.args) && props.args.length > 1 ? props.args[1] : "—");
-      const sub = props.delta || props.sub || (Array.isArray(props.args) && props.args.length > 2 ? props.args[2] : "");
-      card.innerHTML =
-        '<div class="ui-kpi-label">' + escapeHtml(label) + '</div>' +
-        '<div class="ui-kpi-value">' + escapeHtml(val) + '</div>' +
-        (sub ? '<div class="ui-kpi-sub">' + escapeHtml(sub) + '</div>' : '');
-      return card;
-    }
-
-    function renderChartNode(props, children) {
-      const box = document.createElement("div");
-      box.className = "ui-card";
-      const title = props.title || resolveDynamicText(props) || "Metrics Overview";
-      const kind = String(props.kind || props.chart_type || "bar").toLowerCase();
-      box.innerHTML = '<div class="ui-card-header">' + escapeHtml(title) + '</div>';
-
-      const items = children.flatMap((c) => (c && c.type === "List" && Array.isArray(c.children)) ? c.children : [c]);
-      let rawSeries = [];
-      if (Array.isArray(props.values)) rawSeries = props.values;
-      else if (Array.isArray(props.data)) rawSeries = props.data;
-      else if (Array.isArray(props.items)) rawSeries = props.items;
-      else rawSeries = items.map((c) => c && c.props && c.props.text);
-
-      const vals = rawSeries.map((v) => Number(v)).filter((n) => !Number.isNaN(n));
-      if (!vals.length) {
-        const note = document.createElement("div");
-        note.style.cssText = "color:var(--muted);font-size:12px;";
-        note.textContent = "Chart container (pass numeric series via values:[...] or [10, 20, ...]).";
-        box.appendChild(note);
-        return box;
-      }
-
-      const rawLabels = Array.isArray(props.labels) ? props.labels : [];
-      const labels = vals.map((_, i) => (rawLabels[i] !== undefined ? String(rawLabels[i]) : "#" + (i + 1)));
-
-      if (kind === "donut" || kind === "pie") {
-        box.insertAdjacentHTML("beforeend", buildDonutSVG(vals, labels));
-        return box;
-      }
-      if (kind === "line" || kind === "area") {
-        box.insertAdjacentHTML("beforeend", buildLineSVG(vals, labels));
-        return box;
-      }
-      box.insertAdjacentHTML("beforeend", buildBarSVG(vals, labels));
-      return box;
-    }
-
-    function buildBarSVG(vals, labels) {
-      const w = Math.max(vals.length * 56 + 44, 280);
-      const h = 158;
-      const plotH = 104;
-      const top = 18;
-      const max = Math.max(...vals, 1);
-
-      const grid = [0, 0.5, 1].map((r) => {
-        const y = Math.round(top + plotH * (1 - r));
-        const tick = Math.round(max * r);
-        return '<line x1="30" y1="' + y + '" x2="' + (w - 10) + '" y2="' + y + '" stroke="#27345e" stroke-dasharray="3 3"/>' +
-          '<text x="24" y="' + (y + 3) + '" text-anchor="end" fill="#95a4cc" font-size="10">' + tick + '</text>';
-      }).join("");
-
-      const bars = vals.map((v, i) => {
-        const bh = Math.max(Math.round((v / max) * plotH), 2);
-        const x = 40 + i * 56;
-        const y = top + plotH - bh;
-        const color = CHART_PALETTE[i % CHART_PALETTE.length];
-        const lbl = labels[i].length > 8 ? labels[i].slice(0, 7) + "…" : labels[i];
-        return '<g>' +
-          '<rect x="' + x + '" y="' + y + '" width="34" height="' + bh + '" rx="5" fill="' + color + '" opacity="0.9">' +
-          '<title>' + escapeHtml(labels[i]) + ': ' + v + '</title></rect>' +
-          '<text x="' + (x + 17) + '" y="' + (y - 4) + '" text-anchor="middle" fill="#e6ecff" font-size="10" font-weight="700">' + v + '</text>' +
-          '<text x="' + (x + 17) + '" y="' + (top + plotH + 16) + '" text-anchor="middle" fill="#95a4cc" font-size="10">' + escapeHtml(lbl) + '</text>' +
-          '</g>';
-      }).join("");
-
-      return '<svg viewBox="0 0 ' + w + ' ' + h + '" style="width:100%;max-height:175px;">' + grid + bars + '</svg>';
-    }
-
-    function buildDonutSVG(vals, labels) {
-      const total = vals.reduce((a, b) => a + Math.max(b, 0), 0) || 1;
-      const r = 44;
-      const c = 2 * Math.PI * r;
-      let offset = 0;
-      const rings = vals.map((v, i) => {
-        const frac = Math.max(v, 0) / total;
-        const dash = frac * c;
-        const seg = '<circle cx="60" cy="60" r="' + r + '" fill="transparent" stroke="' + CHART_PALETTE[i % CHART_PALETTE.length] +
-          '" stroke-width="18" stroke-dasharray="' + dash.toFixed(2) + ' ' + c.toFixed(2) + '" stroke-dashoffset="' + (-offset).toFixed(2) +
-          '" transform="rotate(-90 60 60)"><title>' + escapeHtml(labels[i]) + ': ' + v + '</title></circle>';
-        offset += dash;
-        return seg;
-      }).join("");
-
-      const legend = vals.map((v, i) => {
-        const pct = Math.round((Math.max(v, 0) / total) * 100);
-        return '<div class="legend-item">' +
-          '<span class="legend-left"><span class="legend-dot" style="background:' + CHART_PALETTE[i % CHART_PALETTE.length] + '"></span>' + escapeHtml(labels[i]) + '</span>' +
-          '<strong>' + v + ' <small style="color:var(--muted);">(' + pct + '%)</small></strong></div>';
-      }).join("");
-
-      return '<div class="chart-wrap"><svg width="120" height="120" viewBox="0 0 120 120">' +
-        '<circle cx="60" cy="60" r="' + r + '" fill="transparent" stroke="#182244" stroke-width="18"/>' + rings +
-        '<text x="60" y="57" text-anchor="middle" fill="#fff" font-size="16" font-weight="800">' + total + '</text>' +
-        '<text x="60" y="71" text-anchor="middle" fill="#95a4cc" font-size="9">TOTAL</text>' +
-        '</svg><div class="chart-legend">' + legend + '</div></div>';
-    }
-
-    function buildLineSVG(vals, labels) {
-      const w = Math.max(vals.length * 56 + 44, 280);
-      const h = 154;
-      const plotH = 100;
-      const top = 18;
-      const max = Math.max(...vals, 1);
-      const pts = vals.map((v, i) => {
-        const x = vals.length === 1 ? w / 2 : 38 + (i * (w - 64)) / (vals.length - 1);
-        const y = top + plotH - Math.round((v / max) * plotH);
-        return { x, y, v, label: labels[i] };
-      });
-      const poly = pts.map((p) => p.x.toFixed(1) + "," + p.y.toFixed(1)).join(" ");
-      const area = pts[0].x.toFixed(1) + "," + (top + plotH) + " " + poly + " " + pts[pts.length - 1].x.toFixed(1) + "," + (top + plotH);
-      const dots = pts.map((p) =>
-        '<circle cx="' + p.x.toFixed(1) + '" cy="' + p.y.toFixed(1) + '" r="4.5" fill="#4f8cff" stroke="#fff" stroke-width="1.5"><title>' +
-        escapeHtml(p.label) + ': ' + p.v + '</title></circle>' +
-        '<text x="' + p.x.toFixed(1) + '" y="' + (p.y - 8) + '" text-anchor="middle" fill="#e6ecff" font-size="10">' + p.v + '</text>' +
-        '<text x="' + p.x.toFixed(1) + '" y="' + (top + plotH + 16) + '" text-anchor="middle" fill="#95a4cc" font-size="10">' + escapeHtml(p.label.slice(0, 8)) + '</text>'
-      ).join("");
-      return '<svg viewBox="0 0 ' + w + ' ' + h + '" style="width:100%;max-height:170px;">' +
-        '<line x1="28" y1="' + (top + plotH) + '" x2="' + (w - 10) + '" y2="' + (top + plotH) + '" stroke="#27345e"/>' +
-        '<polygon points="' + area + '" fill="rgba(79, 140, 255, 0.16)"/>' +
-        '<polyline fill="none" stroke="#4f8cff" stroke-width="2.5" points="' + poly + '"/>' + dots + '</svg>';
-    }
-
-    function extractRowsFromResult(result) {
-      if (Array.isArray(result)) return result;
-      if (result && typeof result === "object") {
-        for (const key of ["orders", "issues", "items", "entities", "records", "templates", "schemas", "results", "data"]) {
-          if (Array.isArray(result[key])) return result[key];
+        function collectNodeActions(node) {
+          if (!node) return [];
+          const out = Array.isArray(node.actions) ? [...node.actions] : [];
+          for (const ch of node.children || []) {
+            if (ch && ch.type === "Action" && Array.isArray(ch.actions)) {
+              out.push(...ch.actions);
+            }
+          }
+          return out;
         }
-      }
-      return null;
-    }
 
-    function renderLiveResultVisual(tool, result) {
-      const wrap = $("liveVisualWrap");
-      const body = $("liveVisualBody");
-      const rows = extractRowsFromResult(result);
-      if (!rows || !rows.length || typeof rows[0] !== "object") {
-        wrap.style.display = "none";
-        return;
-      }
-      wrap.style.display = "flex";
-      $("liveVisualTitle").textContent = "Live Result · " + tool;
-      $("liveVisualCount").textContent = rows.length + " rows";
-      body.innerHTML = "";
-
-      const kpiRow = document.createElement("div");
-      kpiRow.className = "ui-row";
-      kpiRow.appendChild(renderKPINode({ label: "Records Returned", value: rows.length, sub: tool }));
-
-      const groupField = ["state", "status", "priority", "entity_type", "assignment_type"].find((f) =>
-        rows.some((r) => r && r[f] !== undefined && r[f] !== "")
-      );
-      if (groupField) {
-        const counts = {};
-        for (const r of rows) {
-          const val = String((r && r[groupField]) || "unknown");
-          counts[val] = (counts[val] || 0) + 1;
+        function findCatalogComponent(typeName, props) {
+          if (!typeName || !state.components.length) return null;
+          if (typeName === "List" && (!props || Object.keys(props).length === 0)) {
+            return null;
+          }
+          return state.components.find((c) => c.Name === typeName || c.ToolName === typeName) || null;
         }
-        const labels = Object.keys(counts);
-        const vals = labels.map((k) => counts[k]);
-        kpiRow.appendChild(renderKPINode({ label: "Distinct " + groupField, value: labels.length, sub: labels.slice(0, 3).join(", ") }));
-        body.appendChild(kpiRow);
 
-        const chartsRow = document.createElement("div");
-        chartsRow.className = "ui-row";
-        chartsRow.appendChild(renderChartNode({ title: "Breakdown by " + groupField + " (Donut)", kind: "donut", labels, values: vals }, []));
-        chartsRow.appendChild(renderChartNode({ title: "Breakdown by " + groupField + " (Bars)", kind: "bar", labels, values: vals }, []));
-        body.appendChild(chartsRow);
-      } else {
-        body.appendChild(kpiRow);
-      }
+        function renderNode(node) {
+          if (!node) return document.createTextNode("");
+          const type = node.type || "element";
+          const props = node.props || {};
+          const children = node.children || [];
+          const actions = collectNodeActions(node);
+          const compMeta = findCatalogComponent(type, props);
 
-      const tbl = renderTableNode({ rows: rows.slice(0, 20) }, []);
-      body.appendChild(tbl);
-    }
+          if (type === "Stack" || (type === "List" && !compMeta) || type === "Row") {
+            const el = document.createElement("div");
+            el.className = type === "Row" ? "ui-row" : "ui-stack";
+            for (const ch of children) el.appendChild(renderNode(ch));
+            return el;
+          }
 
-    async function executeRun(tool, args) {
-      const { tenant, roles } = currentContext();
-      const box = $("runResultBox");
-      const raw = $("runRawJson");
-      box.className = "taxonomy-box";
-      box.innerHTML = '<span style="color:var(--muted);">Executing via molu...</span>';
-      raw.style.display = "none";
+          if (type === "CardHeader") {
+            const el = document.createElement("div");
+            el.className = "ui-card-header";
+            el.textContent = resolveDynamicText(props) || "Section";
+            return el;
+          }
 
-      try {
-        const res = await fetch("/api/run", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ tenant, roles, tool, args })
-        });
-        const data = await res.json();
-        raw.style.display = "block";
-        raw.textContent = JSON.stringify(data, null, 2);
-        if (data.ok) {
-          box.className = "taxonomy-box ok";
-          box.innerHTML = '<strong>HTTP ' + res.status + ' · OK</strong><br>Tool <code>' + escapeHtml(tool) + "</code> completed cleanly.";
-          renderLiveResultVisual(tool, data.result);
-        } else {
-          $("liveVisualWrap").style.display = "none";
-          showRunError(res.status, data.typed_error || { code: "ERROR", message: data.error });
-        }
-      } catch (err) {
-        showRunError(0, { code: "NETWORK_ERROR", message: err.message });
-      }
-    }
+          if (type === "Card") {
+            const el = document.createElement("div");
+            el.className = "ui-card";
+            const heading = resolveDynamicText(props);
+            if (heading) {
+              const h = document.createElement("div");
+              h.className = "ui-card-header";
+              h.textContent = heading;
+              el.appendChild(h);
+            }
+            for (const ch of children) el.appendChild(renderNode(ch));
+            return el;
+          }
 
-    function showRunError(status, typed) {
-      const box = $("runResultBox");
-      box.className = "taxonomy-box err";
-      const code = (typed && typed.code) || "ERROR";
-      const msg = (typed && typed.message) || "Unknown error";
-      const details = typed && typed.details ? "<br><small>" + escapeHtml(JSON.stringify(typed.details)) + "</small>" : "";
-      box.innerHTML = '<span class="pill err">HTTP ' + status + " · " + escapeHtml(code) + "</span><div style='margin-top:6px;'>" + escapeHtml(msg) + details + "</div>";
-    }
+          if (type === "Table") {
+            return renderTableNode(props, children);
+          }
 
-    function escapeHtml(s) {
-      return String(s)
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;");
-    }
+          if (type === "Chart") {
+            return renderChartNode(props, children);
+          }
 
-    $("refreshCatalogBtn").onclick = loadCatalog;
-    $("catalogFilter").oninput = renderCatalog;
-    $("generateBtn").onclick = generateUI;
-    $("parseManualBtn").onclick = parseManualProgram;
-    $("toggleCodeBtn").onclick = () => {
-      const w = $("codeViewerWrap");
-      w.style.display = w.style.display === "none" ? "flex" : "none";
-    };
-    $("togglePromptBtn").onclick = () => {
-      const p = $("promptPreview");
-      p.style.display = p.style.display === "none" ? "block" : "none";
-    };
-    $("sampleBtn").onclick = () => {
-      $("programInput").value = [
-        "$filter = \"OPEN\"",
-        "root = Stack([hdr, kpis, chartsRow, actionsCard])",
-        "hdr = CardHeader(\"Operational Dashboard Preview\")",
-        "kpis = Row([kpi1, kpi2, kpi3])",
-        "kpi1 = KPI(\"Active Mode\", \"Live MCP\", \"streamable-http\")",
-        "kpi2 = KPI(\"Sample Volume\", 42, \"synthetic baseline\")",
-        "kpi3 = KPI(\"Prompt Savings\", \"78%\", \"vs raw JSON\")",
-        "chartsRow = Row([barChart, donutChart])",
-        "barChart = Chart(\"Weekly Volume\", labels: [\"Mon\", \"Tue\", \"Wed\", \"Thu\"], values: [12, 25, 18, 31], kind: \"bar\")",
-        "donutChart = Chart(\"State Breakdown\", labels: [\"Open\", \"In Progress\", \"Done\"], values: [14, 9, 19], kind: \"donut\")",
-        "actionsCard = Card(\"Quick Actions\", [Row([listBtn, setBtn]), stateLabel])",
-        "listBtn = Button(\"Load Real Orders (@Run)\", @Run(\"work_orders.ListOrders\", {}))",
-        "setBtn = Button(\"Switch $filter -> CLOSED\", @Set($filter, \"CLOSED\"))",
-        "stateLabel = $filter"
-      ].join("\n");
-      $("codeViewerWrap").style.display = "flex";
-      parseManualProgram();
-    };
-    $("runDirectBtn").onclick = () => {
-      const tool = ($("runToolInput").value || "").trim();
-      let args = {};
-      try {
-        args = JSON.parse($("runArgsInput").value || "{}");
-      } catch (err) {
-        showRunError(400, { code: "CLIENT_JSON_ERROR", message: err.message });
-        return;
-      }
-      executeRun(tool, args);
-    };
+          if (type === "KPI" || type === "Metric" || type === "Stat") {
+            return renderKPINode(props);
+          }
 
-    refreshHealth();
-    loadCatalog();
+          if (type === "Button" || type === "button") {
+            const btn = document.createElement("button");
+            btn.textContent = resolveDynamicText(props) || "Run";
+            const childActions = [];
+            for (const ch of children) {
+              childActions.push(...collectNodeActions(ch));
+              const childMeta = findCatalogComponent(ch && ch.type, ch && ch.props);
+              if (childMeta && childMeta.ToolName) {
+                childActions.push({ name: "@Run", tool: childMeta.ToolName, named_args: {} });
+              }
+            }
+            const effectiveActions = actions.length ? actions : childActions;
+            btn.onclick = () => {
+              if (effectiveActions.length > 0) {
+                for (const act of effectiveActions) handleNodeAction(act, null);
+                return;
+              }
+              if (props.tool) {
+                handleNodeAction({ name: "@Run", tool: props.tool, named_args: {} }, null);
+                return;
+              }
+              showRunError(400, {
+                code: "NO_ACTION_BOUND",
+                message: "Button has no @Run or @Set action in the generated OpenUI Lang program. Click 'Toggle OpenUI Code' to inspect."
+              });
+            };
+            return btn;
+          }
+
+          if (type === "Form" || type === "Query" || type === "Mutation" || compMeta || actions.length > 0 || props.tool) {
+            const effectiveTool = props.tool || (compMeta && compMeta.ToolName) || "";
+            const wrap = document.createElement("div");
+            wrap.className = "ui-form";
+            const title = document.createElement("div");
+            title.innerHTML = '<strong>' + escapeHtml(type) + "</strong>" +
+              (effectiveTool ? ' <span class="tool-name">' + escapeHtml(effectiveTool) + "</span>" : "");
+            wrap.appendChild(title);
+
+            const inputs = {};
+            const shownKeys = new Set();
+            for (const [k, v] of Object.entries(props)) {
+              if (k === "tool" || k === "label" || k === "title" || k === "text" || k === "args" || k === "state_ref") continue;
+              shownKeys.add(k);
+              const field = document.createElement("label");
+              field.className = "ui-field";
+              field.textContent = k;
+              const inp = document.createElement("input");
+              inp.value = v !== null && v !== undefined ? String(v) : "";
+              inputs[k] = inp;
+              inputs[k] = { el: inp, type: typeof v === "number" ? "number" : "string" };
+              field.appendChild(inp);
+              wrap.appendChild(field);
+            }
+            if (compMeta && compMeta.Props && typeof compMeta.Props === "object") {
+              for (const k of Object.keys(compMeta.Props)) {
+                if (k.startsWith("_") || shownKeys.has(k)) continue;
+                for (const f of extractSchemaFields(compMeta.Props)) {
+                  if (shownKeys.has(f.name)) continue;
+                  const field = document.createElement("label");
+                  field.className = "ui-field";
+                  field.textContent = k;
+                  field.innerHTML = escapeHtml(f.name) + (f.required ? ' <span style="color:var(--warn);">*</span>' : '') +
+                    ' <small style="color:var(--muted);">(' + escapeHtml(f.type) + ')</small>';
+                  const inp = document.createElement("input");
+                  inp.placeholder = f.type;
+                  inp.value = "";
+                  inputs[k] = inp;
+                  inputs[f.name] = { el: inp, type: f.type };
+                  field.appendChild(inp);
+                  wrap.appendChild(field);
+                }
+              }
+              for (const ch of children) wrap.appendChild(renderNode(ch));
+              const renderActions = actions.length > 0 ? actions : (effectiveTool ? [{ name: "@Run", tool: effectiveTool, named_args: {} }] : []);
+              for (const act of renderActions) {
+                const btn = document.createElement("button");
+                btn.textContent = act.name === "@Run" ? "Execute " + (act.tool || effectiveTool || "") : act.name;
+                btn.onclick = () => handleNodeAction(act, inputs);
+                wrap.appendChild(btn);
+              }
+              return wrap;
+            }
+
+            const span = document.createElement("div");
+            const txt = resolveDynamicText(props);
+            span.textContent = txt || (children.length ? "" : JSON.stringify(props));
+            for (const ch of children) span.appendChild(renderNode(ch));
+            return span;
+          }
+
+          function renderTableNode(props, children) {
+            const tbl = document.createElement("table");
+            tbl.className = "ui-table";
+            const rows = Array.isArray(props.rows) ? props.rows : [];
+            if (rows.length > 0 && typeof rows[0] === "object") {
+              const cols = Object.keys(rows[0]);
+              const thead = document.createElement("thead");
+              thead.innerHTML = "<tr>" + cols.map((c) => "<th>" + escapeHtml(c) + "</th>").join("") + "</tr>";
+              tbl.appendChild(thead);
+              const tbody = document.createElement("tbody");
+              for (const row of rows) {
+                const tr = document.createElement("tr");
+                tr.innerHTML = cols.map((c) => "<td>" + escapeHtml(String(row[c] ?? "")) + "</td>").join("");
+                tbody.appendChild(tr);
+              }
+              tbl.appendChild(tbody);
+              return tbl;
+            }
+            const tbody = document.createElement("tbody");
+            if (children.length === 0) {
+              const tr = document.createElement("tr");
+              tr.innerHTML = '<td style="color:var(--muted);">Table (' + escapeHtml(props.text || "empty") + ")</td>";
+              tbody.appendChild(tr);
+            } else {
+              for (const ch of children) {
+                const tr = document.createElement("tr");
+                const td = document.createElement("td");
+                td.appendChild(renderNode(ch));
+                tr.appendChild(td);
+                tbody.appendChild(tr);
+              }
+            }
+            tbl.appendChild(tbody);
+            return tbl;
+          }
+
+          const CHART_PALETTE = ["#4f8cff", "#2ecc71", "#f5a623", "#a78bfa", "#38bdf8", "#ff5c7a"];
+
+          function renderKPINode(props) {
+            const card = document.createElement("div");
+            card.className = "ui-kpi";
+            const label = props.label || props.title || (Array.isArray(props.args) && props.args[0]) || resolveDynamicText(props) || "Metric";
+            const val = props.value !== undefined ? props.value : (Array.isArray(props.args) && props.args.length > 1 ? props.args[1] : "—");
+            const sub = props.delta || props.sub || (Array.isArray(props.args) && props.args.length > 2 ? props.args[2] : "");
+            card.innerHTML =
+              '<div class="ui-kpi-label">' + escapeHtml(label) + '</div>' +
+              '<div class="ui-kpi-value">' + escapeHtml(val) + '</div>' +
+              (sub ? '<div class="ui-kpi-sub">' + escapeHtml(sub) + '</div>' : '');
+            return card;
+          }
+
+          function renderChartNode(props, children) {
+            const box = document.createElement("div");
+            box.className = "ui-card";
+            const title = props.title || resolveDynamicText(props) || "Metrics Overview";
+            const kind = String(props.kind || props.chart_type || "bar").toLowerCase();
+            box.innerHTML = '<div class="ui-card-header">' + escapeHtml(title) + '</div>';
+
+            const items = children.flatMap((c) => (c && c.type === "List" && Array.isArray(c.children)) ? c.children : [c]);
+            let rawSeries = [];
+            if (Array.isArray(props.values)) rawSeries = props.values;
+            else if (Array.isArray(props.data)) rawSeries = props.data;
+            else if (Array.isArray(props.items)) rawSeries = props.items;
+            else rawSeries = items.map((c) => c && c.props && c.props.text);
+
+            const vals = rawSeries.map((v) => Number(v)).filter((n) => !Number.isNaN(n));
+            if (!vals.length) {
+              const note = document.createElement("div");
+              note.style.cssText = "color:var(--muted);font-size:12px;";
+              note.textContent = "Chart container (pass numeric series via values:[...] or [10, 20, ...]).";
+              box.appendChild(note);
+              return box;
+            }
+
+            const rawLabels = Array.isArray(props.labels) ? props.labels : [];
+            const labels = vals.map((_, i) => (rawLabels[i] !== undefined ? String(rawLabels[i]) : "#" + (i + 1)));
+
+            if (kind === "donut" || kind === "pie") {
+              box.insertAdjacentHTML("beforeend", buildDonutSVG(vals, labels));
+              return box;
+            }
+            if (kind === "line" || kind === "area") {
+              box.insertAdjacentHTML("beforeend", buildLineSVG(vals, labels));
+              return box;
+            }
+            box.insertAdjacentHTML("beforeend", buildBarSVG(vals, labels));
+            return box;
+          }
+
+          function buildBarSVG(vals, labels) {
+            const w = Math.max(vals.length * 56 + 44, 280);
+            const h = 158;
+            const plotH = 104;
+            const top = 18;
+            const max = Math.max(...vals, 1);
+
+            const grid = [0, 0.5, 1].map((r) => {
+              const y = Math.round(top + plotH * (1 - r));
+              const tick = Math.round(max * r);
+              return '<line x1="30" y1="' + y + '" x2="' + (w - 10) + '" y2="' + y + '" stroke="#27345e" stroke-dasharray="3 3"/>' +
+                '<text x="24" y="' + (y + 3) + '" text-anchor="end" fill="#95a4cc" font-size="10">' + tick + '</text>';
+            }).join("");
+
+            const bars = vals.map((v, i) => {
+              const bh = Math.max(Math.round((v / max) * plotH), 2);
+              const x = 40 + i * 56;
+              const y = top + plotH - bh;
+              const color = CHART_PALETTE[i % CHART_PALETTE.length];
+              const lbl = labels[i].length > 8 ? labels[i].slice(0, 7) + "…" : labels[i];
+              return '<g>' +
+                '<rect x="' + x + '" y="' + y + '" width="34" height="' + bh + '" rx="5" fill="' + color + '" opacity="0.9">' +
+                '<title>' + escapeHtml(labels[i]) + ': ' + v + '</title></rect>' +
+                '<text x="' + (x + 17) + '" y="' + (y - 4) + '" text-anchor="middle" fill="#e6ecff" font-size="10" font-weight="700">' + v + '</text>' +
+                '<text x="' + (x + 17) + '" y="' + (top + plotH + 16) + '" text-anchor="middle" fill="#95a4cc" font-size="10">' + escapeHtml(lbl) + '</text>' +
+                '</g>';
+            }).join("");
+
+            return '<svg viewBox="0 0 ' + w + ' ' + h + '" style="width:100%;max-height:175px;">' + grid + bars + '</svg>';
+          }
+
+          function buildDonutSVG(vals, labels) {
+            const total = vals.reduce((a, b) => a + Math.max(b, 0), 0) || 1;
+            const r = 44;
+            const c = 2 * Math.PI * r;
+            let offset = 0;
+            const rings = vals.map((v, i) => {
+              const frac = Math.max(v, 0) / total;
+              const dash = frac * c;
+              const seg = '<circle cx="60" cy="60" r="' + r + '" fill="transparent" stroke="' + CHART_PALETTE[i % CHART_PALETTE.length] +
+                '" stroke-width="18" stroke-dasharray="' + dash.toFixed(2) + ' ' + c.toFixed(2) + '" stroke-dashoffset="' + (-offset).toFixed(2) +
+                '" transform="rotate(-90 60 60)"><title>' + escapeHtml(labels[i]) + ': ' + v + '</title></circle>';
+              offset += dash;
+              return seg;
+            }).join("");
+
+            const legend = vals.map((v, i) => {
+              const pct = Math.round((Math.max(v, 0) / total) * 100);
+              return '<div class="legend-item">' +
+                '<span class="legend-left"><span class="legend-dot" style="background:' + CHART_PALETTE[i % CHART_PALETTE.length] + '"></span>' + escapeHtml(labels[i]) + '</span>' +
+                '<strong>' + v + ' <small style="color:var(--muted);">(' + pct + '%)</small></strong></div>';
+            }).join("");
+
+            return '<div class="chart-wrap"><svg width="120" height="120" viewBox="0 0 120 120">' +
+              '<circle cx="60" cy="60" r="' + r + '" fill="transparent" stroke="#182244" stroke-width="18"/>' + rings +
+              '<text x="60" y="57" text-anchor="middle" fill="#fff" font-size="16" font-weight="800">' + total + '</text>' +
+              '<text x="60" y="71" text-anchor="middle" fill="#95a4cc" font-size="9">TOTAL</text>' +
+              '</svg><div class="chart-legend">' + legend + '</div></div>';
+          }
+
+          function buildLineSVG(vals, labels) {
+            const w = Math.max(vals.length * 56 + 44, 280);
+            const h = 154;
+            const plotH = 100;
+            const top = 18;
+            const max = Math.max(...vals, 1);
+            const pts = vals.map((v, i) => {
+              const x = vals.length === 1 ? w / 2 : 38 + (i * (w - 64)) / (vals.length - 1);
+              const y = top + plotH - Math.round((v / max) * plotH);
+              return { x, y, v, label: labels[i] };
+            });
+            const poly = pts.map((p) => p.x.toFixed(1) + "," + p.y.toFixed(1)).join(" ");
+            const area = pts[0].x.toFixed(1) + "," + (top + plotH) + " " + poly + " " + pts[pts.length - 1].x.toFixed(1) + "," + (top + plotH);
+            const dots = pts.map((p) =>
+              '<circle cx="' + p.x.toFixed(1) + '" cy="' + p.y.toFixed(1) + '" r="4.5" fill="#4f8cff" stroke="#fff" stroke-width="1.5"><title>' +
+              escapeHtml(p.label) + ': ' + p.v + '</title></circle>' +
+              '<text x="' + p.x.toFixed(1) + '" y="' + (p.y - 8) + '" text-anchor="middle" fill="#e6ecff" font-size="10">' + p.v + '</text>' +
+              '<text x="' + p.x.toFixed(1) + '" y="' + (top + plotH + 16) + '" text-anchor="middle" fill="#95a4cc" font-size="10">' + escapeHtml(p.label.slice(0, 8)) + '</text>'
+            ).join("");
+            return '<svg viewBox="0 0 ' + w + ' ' + h + '" style="width:100%;max-height:170px;">' +
+              '<line x1="28" y1="' + (top + plotH) + '" x2="' + (w - 10) + '" y2="' + (top + plotH) + '" stroke="#27345e"/>' +
+              '<polygon points="' + area + '" fill="rgba(79, 140, 255, 0.16)"/>' +
+              '<polyline fill="none" stroke="#4f8cff" stroke-width="2.5" points="' + poly + '"/>' + dots + '</svg>';
+          }
+
+          function extractRowsFromResult(result) {
+            if (Array.isArray(result)) return result;
+            if (result && typeof result === "object") {
+              for (const key of ["orders", "issues", "items", "entities", "records", "templates", "schemas", "results", "data"]) {
+                if (Array.isArray(result[key])) return result[key];
+              }
+            }
+            return null;
+          }
+
+          function renderLiveResultVisual(tool, result) {
+            const wrap = $("liveVisualWrap");
+            const body = $("liveVisualBody");
+            const rows = extractRowsFromResult(result);
+            if (!rows || !rows.length || typeof rows[0] !== "object") {
+              wrap.style.display = "none";
+              return;
+            }
+            wrap.style.display = "flex";
+            $("liveVisualTitle").textContent = "Live Result · " + tool;
+            $("liveVisualCount").textContent = rows.length + " rows";
+            body.innerHTML = "";
+
+            const kpiRow = document.createElement("div");
+            kpiRow.className = "ui-row";
+            kpiRow.appendChild(renderKPINode({ label: "Records Returned", value: rows.length, sub: tool }));
+
+            const groupField = ["state", "status", "priority", "entity_type", "assignment_type"].find((f) =>
+              rows.some((r) => r && r[f] !== undefined && r[f] !== "")
+            );
+            if (groupField) {
+              const counts = {};
+              for (const r of rows) {
+                const val = String((r && r[groupField]) || "unknown");
+                counts[val] = (counts[val] || 0) + 1;
+              }
+              const labels = Object.keys(counts);
+              const vals = labels.map((k) => counts[k]);
+              kpiRow.appendChild(renderKPINode({ label: "Distinct " + groupField, value: labels.length, sub: labels.slice(0, 3).join(", ") }));
+              body.appendChild(kpiRow);
+
+              const chartsRow = document.createElement("div");
+              chartsRow.className = "ui-row";
+              chartsRow.appendChild(renderChartNode({ title: "Breakdown by " + groupField + " (Donut)", kind: "donut", labels, values: vals }, []));
+              chartsRow.appendChild(renderChartNode({ title: "Breakdown by " + groupField + " (Bars)", kind: "bar", labels, values: vals }, []));
+              body.appendChild(chartsRow);
+            } else {
+              body.appendChild(kpiRow);
+            }
+
+            const tbl = renderTableNode({ rows: rows.slice(0, 20) }, []);
+            body.appendChild(tbl);
+          }
+
+          async function executeRun(tool, args) {
+            const { tenant, roles } = currentContext();
+            const box = $("runResultBox");
+            const raw = $("runRawJson");
+            box.className = "taxonomy-box";
+            box.innerHTML = '<span style="color:var(--muted);">Executing via molu...</span>';
+            raw.style.display = "none";
+
+            try {
+              const res = await fetch("/api/run", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ tenant, roles, tool, args })
+              });
+              const data = await res.json();
+              raw.style.display = "block";
+              raw.textContent = JSON.stringify(data, null, 2);
+              if (data.ok) {
+                box.className = "taxonomy-box ok";
+                box.innerHTML = '<strong>HTTP ' + res.status + ' · OK</strong><br>Tool <code>' + escapeHtml(tool) + "</code> completed cleanly.";
+                renderLiveResultVisual(tool, data.result);
+              } else {
+                $("liveVisualWrap").style.display = "none";
+                showRunError(res.status, data.typed_error || { code: "ERROR", message: data.error });
+              }
+            } catch (err) {
+              showRunError(0, { code: "NETWORK_ERROR", message: err.message });
+            }
+          }
+
+          function showRunError(status, typed) {
+            const box = $("runResultBox");
+            box.className = "taxonomy-box err";
+            const code = (typed && typed.code) || "ERROR";
+            const msg = (typed && typed.message) || "Unknown error";
+            const details = typed && typed.details ? "<br><small>" + escapeHtml(JSON.stringify(typed.details)) + "</small>" : "";
+            box.innerHTML = '<span class="pill err">HTTP ' + status + " · " + escapeHtml(code) + "</span><div style='margin-top:6px;'>" + escapeHtml(msg) + details + "</div>";
+          }
+
+          function escapeHtml(s) {
+            return String(s)
+              .replace(/&/g, "&amp;")
+              .replace(/</g, "&lt;")
+              .replace(/>/g, "&gt;")
+              .replace(/"/g, "&quot;");
+          }
+
+          $("refreshCatalogBtn").onclick = loadCatalog;
+          $("catalogFilter").oninput = renderCatalog;
+          $("generateBtn").onclick = generateUI;
+          $("parseManualBtn").onclick = parseManualProgram;
+          $("toggleCodeBtn").onclick = () => {
+            const w = $("codeViewerWrap");
+            w.style.display = w.style.display === "none" ? "flex" : "none";
+          };
+          $("togglePromptBtn").onclick = () => {
+            const p = $("promptPreview");
+            p.style.display = p.style.display === "none" ? "block" : "none";
+          };
+          function buildCompleteSampleProgram() {
+            const comps = state.components || [];
+            if (!comps.length) {
+              const primitives = [
+                ["Describe", "describe"], ["Get", "get"], ["List", "list"], ["Create", "create"],
+                ["Update", "update"], ["Query", "query"], ["Walk", "walk"], ["MachineState", "machine_state"],
+                ["MachineHistory", "machine_history"], ["CalCheck", "cal_check"], ["CalOpenings", "cal_openings"],
+                ["CalPropose", "cal_propose"], ["CalConfirm", "cal_confirm"], ["MoluHelp", "molu_help"]
+              ];
+              const lines = [
+                '$filter = "OPEN"',
+                'root = Stack([hdr, kpis, chartsRow, actionsCard, primCard])',
+                'hdr = CardHeader("Complete Molu Sample (Connect molu for Domain Tools)")',
+                'kpis = Row([kpi1, kpi2, kpi3])',
+                'kpi1 = KPI("Core Primitives", 14, "offline template")',
+                'kpi2 = KPI("Control Axes", 2, "RPI + FSM/Bridge")',
+                'kpi3 = KPI("Taxonomy Codes", 6, "§2.4 verbatim")',
+                'chartsRow = Row([barChart, donutChart, lineChart])',
+                'barChart = Chart("Primitives by Role", labels: ["Read/Query", "FSM", "Calendar", "Write"], values: [4, 3, 4, 2], kind: "bar")',
+                'donutChart = Chart("Component Types", labels: ["Table", "Card", "Query", "Mutation"], values: [3, 3, 3, 5], kind: "donut")',
+                'lineChart = Chart("Prompt Compression %", labels: ["10 tools", "25 tools", "40 tools", "50 tools"], values: [32, 24, 19, 16], kind: "line")',
+                'actionsCard = Card("Reactive State & Diagnostics", [Row([btnDescribe, btnNotOffered, btnSet, btnReset]), stateLabel])',
+                'btnDescribe = Button("Run describe", @Run("describe", {}))',
+                'btnNotOffered = Button("Test NOT_OFFERED", @Run("restricted.Tool", {}))',
+                'btnSet = Button("Switch $filter -> CLOSED", @Set($filter, "CLOSED"))',
+                'btnReset = Button("Reset $filter", @Reset($filter))',
+                'stateLabel = $filter'
+              ];
+              const primVars = [];
+              for (let i = 0; i < primitives.length; i++) {
+                const [compName, toolName] = primitives[i];
+                const v = "prim_" + i;
+                primVars.push(v);
+                lines.push(v + ' = Button("' + toolName + '", @Run("' + toolName + '", {}))');
+              }
+              lines.push('primCard = Card("Generic Primitives (' + primitives.length + ')", Row([' + primVars.join(", ") + ']))');
+              return lines.join("\n");
+            }
+
+            const byNamespace = {};
+            const byType = {};
+            let mutCount = 0;
+            for (const c of comps) {
+              const tn = c.ToolName || c.Name;
+              const ns = tn.includes(".") ? tn.slice(0, tn.indexOf(".")) : "core_primitives";
+              if (!byNamespace[ns]) byNamespace[ns] = [];
+              byNamespace[ns].push(c);
+              const typ = c.Type || "Generic";
+              byType[typ] = (byType[typ] || 0) + 1;
+              if (typ === "Mutation") mutCount++;
+            }
+
+            const nsNames = Object.keys(byNamespace).sort((a, b) => {
+              if (a === "core_primitives") return -1;
+              if (b === "core_primitives") return 1;
+              return a.localeCompare(b);
+            });
+            const typeNames = Object.keys(byType).sort();
+            const readCount = comps.length - mutCount;
+
+            const lines = [
+              '$filter = "OPEN"',
+              'hdr = CardHeader("Complete Molu Workbench · All ' + comps.length + ' Admitted Tools")',
+              'kpis = Row([kpiTotal, kpiDomains, kpiRead, kpiMut])',
+              'kpiTotal = KPI("Admitted Tools", ' + comps.length + ', "Axis 1 · tools/list")',
+              'kpiDomains = KPI("Namespaces", ' + nsNames.length + ', ' + JSON.stringify(nsNames.join(", ")) + ')',
+              'kpiRead = KPI("Read / Query Tools", ' + readCount + ', "Query + Table + Card")',
+              'kpiMut = KPI("Mutation / FSM Tools", ' + mutCount + ', "Axis 2 · Bridge/FSM")',
+              'chartsRow = Row([typeDonut, nsBar, trendLine])',
+              'typeDonut = Chart("Catalog by Component Type", labels: ' + JSON.stringify(typeNames) + ', values: ' + JSON.stringify(typeNames.map((k) => byType[k])) + ', kind: "donut")',
+              'nsBar = Chart("Tools by Namespace", labels: ' + JSON.stringify(nsNames) + ', values: ' + JSON.stringify(nsNames.map((k) => byNamespace[k].length)) + ', kind: "bar")',
+              'trendLine = Chart("Component Coverage", labels: ' + JSON.stringify(typeNames) + ', values: ' + JSON.stringify(typeNames.map((k) => byType[k])) + ', kind: "line")'
+            ];
+
+            const quickBtns = [];
+            if (comps.some((c) => c.ToolName === "describe")) {
+              lines.push('qDescribe = Button("1. Describe Schema", @Run("describe", {}))');
+              quickBtns.push("qDescribe");
+            }
+            if (comps.some((c) => c.ToolName === "work_orders.ListOrders")) {
+              lines.push('qOrders = Button("2. List Work Orders", @Run("work_orders.ListOrders", {}))');
+              quickBtns.push("qOrders");
+            }
+            if (comps.some((c) => c.ToolName === "issues.ListIssues")) {
+              lines.push('qIssues = Button("3. List Issues", @Run("issues.ListIssues", {}))');
+              quickBtns.push("qIssues");
+            }
+            lines.push('qForbidden = Button("4. Test NOT_OFFERED", @Run("nonexistent.DeniedTool", {}))');
+            lines.push('qSet = Button("Switch $filter -> CLOSED", @Set($filter, "CLOSED"))');
+            lines.push('qReset = Button("Reset $filter", @Reset($filter))');
+            lines.push('stateLabel = $filter');
+            quickBtns.push("qForbidden", "qSet", "qReset");
+            lines.push('quickCard = Card("Quick E2E Actions & Reactive State", [Row([' + quickBtns.join(", ") + ']), stateLabel])');
+
+            const nsCardVars = [];
+            let toolSeq = 0;
+            for (const ns of nsNames) {
+              const list = byNamespace[ns];
+              const cardVar = "card_" + ns.replace(/[^a-zA-Z0-9_]/g, "_");
+              const itemVars = [];
+              for (const c of list) {
+                toolSeq++;
+                const v = "t_" + toolSeq + "_" + c.Name.replace(/[^a-zA-Z0-9_]/g, "_");
+                itemVars.push(v);
+                const args = c.Name === "List" ? 'tool: "list"' : "";
+                lines.push(v + " = " + c.Name + "(" + args + ")");
+              }
+              const label = (ns === "core_primitives" ? "Core Primitives" : ns) + " (" + list.length + " tools)";
+              lines.push(cardVar + ' = Card(' + JSON.stringify(label) + ', Row([' + itemVars.join(", ") + ']))');
+              nsCardVars.push(cardVar);
+            }
+
+            lines.splice(1, 0, 'root = Stack([hdr, kpis, chartsRow, quickCard, ' + nsCardVars.join(", ") + '])');
+            return lines.join("\n");
+          }
+
+          $("sampleBtn").onclick = () => {
+            $("programInput").value = [
+              "$filter = \"OPEN\"",
+              "root = Stack([hdr, kpis, chartsRow, actionsCard])",
+              "hdr = CardHeader(\"Operational Dashboard Preview\")",
+              "kpis = Row([kpi1, kpi2, kpi3])",
+              "kpi1 = KPI(\"Active Mode\", \"Live MCP\", \"streamable-http\")",
+              "kpi2 = KPI(\"Sample Volume\", 42, \"synthetic baseline\")",
+              "kpi3 = KPI(\"Prompt Savings\", \"78%\", \"vs raw JSON\")",
+              "chartsRow = Row([barChart, donutChart])",
+              "barChart = Chart(\"Weekly Volume\", labels: [\"Mon\", \"Tue\", \"Wed\", \"Thu\"], values: [12, 25, 18, 31], kind: \"bar\")",
+              "donutChart = Chart(\"State Breakdown\", labels: [\"Open\", \"In Progress\", \"Done\"], values: [14, 9, 19], kind: \"donut\")",
+              "actionsCard = Card(\"Quick Actions\", [Row([listBtn, setBtn]), stateLabel])",
+              "listBtn = Button(\"Load Real Orders (@Run)\", @Run(\"work_orders.ListOrders\", {}))",
+              "setBtn = Button(\"Switch $filter -> CLOSED\", @Set($filter, \"CLOSED\"))",
+              "stateLabel = $filter"
+            ].join("\n");
+            $("programInput").value = buildCompleteSampleProgram();
+            $("codeViewerWrap").style.display = "flex";
+            parseManualProgram();
+          };
+          $("runDirectBtn").onclick = () => {
+            const tool = ($("runToolInput").value || "").trim();
+            let args = {};
+            try {
+              args = JSON.parse($("runArgsInput").value || "{}");
+            } catch (err) {
+              showRunError(400, { code: "CLIENT_JSON_ERROR", message: err.message });
+              return;
+            }
+            executeRun(tool, args);
+          };
+
+          refreshHealth();
+          loadCatalog();
   </script>
 </body>
 
