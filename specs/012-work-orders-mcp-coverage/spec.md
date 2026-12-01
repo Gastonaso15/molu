@@ -1,6 +1,6 @@
 # Spec 012 — Cobertura MCP del módulo Work Orders
 
-**Estado**: Borrador para revisión (22-nov-2026); actualizado el 26-nov-2026 al commit `25e7fa7` (ver §8)
+**Estado**: Completada (T1–T22; cierre el 27-nov-2026 con `informe-brechas.md`); redactada el 22-nov-2026 y actualizada el 26-nov-2026 al commit `25e7fa7` (ver §8). Plan técnico en `plan.md` (1-dic-2026)
 **Origen**: correo de Granero (propuesta de funciones WO para MCP) y correo de Horacio (el equipo IA verifica, inventaría brechas y solo entonces pide ayuda a WO).
 **Referencia de WO**: únicamente la rama `work_orders` de `Gastonaso15/seam-CURE`, commit `25e7fa7` (26-nov-2026; hasta el 25-nov era `a3bd15c`, y §1–§7 se escribieron contra ese commit: donde difieren, manda §8). Las ramas de Seam son versiones paralelas que se unirán más adelante; las demás copias locales (por ejemplo `seam-v0.4.5-checkpoint`) no son referencia para este spec.
 **Código de referencia leído**: `internal/ui/{workorders,workorders_templates,workorders_blocks_helper,workorders_helper,crew,outsourced,warehouse,consumable,movement,wo_action}.go`.
@@ -75,6 +75,7 @@ Leyenda de "Primitivos hoy": ✅ resuelto con `list/get/find/create/update` sin 
 - **RF-5** El registro de un movimiento **deberá** ser idempotente por `request_id`: repetir la misma petición no duplica el movimiento; el mismo `request_id` con otro contenido se rechaza.
 - **RF-6** Cada función nueva **deberá** registrarse en el Hub con esquema JSON de entrada, `token_ref` y descripción semántica (para que el agente no tenga que inferir el dominio).
 - **RF-7** El código del publicador **no deberá** contener la palabra "Seam" (ADR-004, `grep -ri seam cmd/ pkg/` = 0).
+  - *Precisión del 1-dic-2026:* la neutralidad del ADR-004 se cumple en el núcleo (`cmd/molu`, `cmd/hub`, `pkg/{mcp,hub,bridge,config,xolu,rpi,schema,taxonomy,telemetry}`: 0 menciones fuera de las pruebas). En los publicadores quedan los nombres de las definiciones FSM (`seam_work_order_lifecycle`, `seam_work_order_block_lifecycle_v1`, `seam_work_order_template_<id>_v<n>`, `seam_issue_lifecycle`) y dos descripciones de texto: son identificadores de xolu que **deben** coincidir con los de Seam para que su pantalla lea lo que escribe el publicador, así que el `grep` literal de este requisito no puede dar 0 en `pkg/publisher`.
 - **RF-8** Cada función nueva **deberá** tener prueba unitaria contra xolu simulado y, donde sea posible, prueba contra xolu real con la semilla de WO (`seeds/workorders/*.py`).
 
 ## 5. Pedidos para el equipo WO (cuando se confirmen)
@@ -163,7 +164,7 @@ Contra la rama `work_orders` en `25e7fa7`. Funciones del publicador: 33 (`work_o
 - La identidad del que actúa (`user_id`) la informa el cliente, sin verificar (igual que `ClaimOrder`).
 - La firma del técnico ya no se pide en el avance de las órdenes con máquina (Seam no la recoge en esta ruta); `signed` en `GetOrder` solo vale para órdenes antiguas. Falta confirmar con WO dónde queda la firma.
 - No se replicó la comprobación de Seam de que el estado de la máquina coincida con el de la orden al cargar (el sustrato no expone leer una máquina); sí se comprueba el estado que devuelve el `fsm_walk`.
-- **Ítems booleanos obligatorios omitidos** (hallazgo del benchmark del 27-nov-2026): `ConfirmExecutionHeader` acepta no enviar un ítem booleano obligatorio (queda en falso), igual que el formulario de Seam, donde una casilla sin marcar es válida. Dos agentes (Sonnet y Gemini) confirmaron así la cabecera de una orden con "recepción confirmada" sin responder. Decisión pendiente: exigir el valor explícito en la superficie MCP.
+- **Ítems booleanos obligatorios omitidos** (hallazgo del benchmark del 27-nov-2026): `ConfirmExecutionHeader` acepta no enviar un ítem booleano obligatorio (queda en falso), igual que el formulario de Seam, donde una casilla sin marcar es válida. Dos agentes (Sonnet y Gemini) confirmaron así la cabecera de una orden con "recepción confirmada" sin responder. **Resuelto el 1-dic-2026 (ADR-018 en `MEMORY.md`)**: al confirmar la cabecera, un ítem booleano obligatorio omitido se rechaza y el agente debe enviar `true` o `false`; al crear la orden, una casilla sin marcar sigue valiendo `false` como en Seam. Prueba: `TestConfirmExecutionHeader_RequiredBooleanMustBeExplicit`.
 - `ConsumeFromOrder` y `ReturnLeftovers` no exigían cabecera confirmada ni responsable (Seam sí): resuelto en T21 (§8.5), donde se reemplazan.
 - `ListTemplates`/`GetTemplate` no muestran aún `responsible_type` por bloque como dato destacado para el agente (sí va en `blocks`).
 
