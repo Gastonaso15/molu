@@ -6,97 +6,6 @@ molu is agnostic with respect to vertical application. Domain-specific functions
 
 ---
 
-## Ejecución y Pruebas con MCP Inspector
-
-Para interactuar y depurar las herramientas MCP expuestas por `molu` de forma interactiva, puedes utilizar el [MCP Inspector](https://github.com/modelcontextprotocol/inspector) oficial de Anthropic / MCP.
-
-### Requisitos previos
-- **Go 1.27+**
-- **Node.js y npm / npx**
-- Una instancia de **xolu** accesible (o mock/local).
-- Un archivo de token para autenticación con xolu.
-
-### Variables de entorno mínimas
-`molu` requiere las siguientes variables de configuración para iniciar:
-
-```bash
-export MOLU_FRONT_XOLU_URL="http://localhost:8080"
-export MOLU_FRONT_XOLU_AUTH_MODE="bearer"
-export MOLU_FRONT_XOLU_TOKEN_FILE="/ruta/a/tu/token"
-export MOLU_FRONT_LOG_LEVEL="debug" # Opcional: para ver trazas detalladas
-```
-
-*(Si no tienes un archivo de token creado aún, puedes crear uno de prueba temporal con `echo "token-secret" > token.dev` y apuntar `MOLU_FRONT_XOLU_TOKEN_FILE=token.dev`).*
-
----
-
-### Método 1: Usando el Makefile (Recomendado y Automático)
-
-El Makefile ya incluye valores por defecto para desarrollo local (`http://localhost:9090`) y genera automáticamente un archivo de token temporal (`.token.dev`) si no existe:
-
-```bash
-make inspector
-```
-
-> **Personalización (opcional):** Si tu xolu corre en otra URL o puerto:
-> ```bash
-> make inspector XOLU_URL="http://localhost:8080" TOKEN_FILE="/ruta/a/token"
-> ```
-
----
-
-### Método 2: Con `npx` directo apuntando al binario
-
-1. Compila el binario:
-   ```bash
-   make build
-   ```
-2. Ejecuta el Inspector pasando las variables con el flag `-e`:
-   ```bash
-   npx @modelcontextprotocol/inspector \
-     -e MOLU_FRONT_XOLU_URL="http://localhost:9090" \
-     -e MOLU_FRONT_XOLU_AUTH_MODE="bearer" \
-     -e MOLU_FRONT_XOLU_TOKEN_FILE="$(pwd)/.token.dev" \
-     ./bin/molu
-   ```
-
----
-
-### Método 3: Ejecutando directamente con `go run`
-
-Sin necesidad de compilar previamente a `bin/`:
-
-```bash
-npx @modelcontextprotocol/inspector \
-  -e MOLU_FRONT_XOLU_URL="http://localhost:9090" \
-  -e MOLU_FRONT_XOLU_AUTH_MODE="bearer" \
-  -e MOLU_FRONT_XOLU_TOKEN_FILE="$(pwd)/.token.dev" \
-  go run ./cmd/molu
-```
-
-
----
-
-### Método 4: Desde la UI Web del Inspector
-
-Si ejecutas el Inspector en modo servidor sin comando:
-
-```bash
-npx @modelcontextprotocol/inspector
-```
-
-Abre en tu navegador la URL indicada (habitualmente `http://localhost:5173`) y completa el formulario de conexión:
-- **Transport Type**: `stdio`
-- **Command**: `./bin/molu` (o ruta absoluta a tu ejecutable)
-- **Arguments**: *(dejar vacío)*
-- **Environment Variables**:
-  - `MOLU_FRONT_XOLU_URL`: `http://localhost:8080`
-  - `MOLU_FRONT_XOLU_AUTH_MODE`: `bearer`
-  - `MOLU_FRONT_XOLU_TOKEN_FILE`: `/ruta/a/tu/token`
-- Haz clic en **Connect** para explorar primitivos, esquemas y probar llamadas a herramientas.
-
----
-
 ## Especificación
 
 La especificación completa del sistema está organizada en tres partes en el directorio [`docs/`](./docs):
@@ -127,39 +36,101 @@ Las 13 primitivas estándar definidas en §5.1 son:
 12. **cal_propose** — Crea una propuesta de booking en el plano tentativo.
 13. **cal_confirm** — Confirma una propuesta de booking en el plano vinculante.
 
----
+### Herramienta de Orientación Contextual (`molu_help`)
 
-## Comandos Principales
+Además de las 13 primitivas de sustrato, `molu` expone de forma nativa (habilitada por defecto mediante `MOLU_FRONT_HELP_ENABLED=true`):
 
-- **Compilar**: `make build` (genera `bin/molu`, `bin/hub`, `bin/publisher-orders` y `bin/publisher-issues`)
-- **Tests y cobertura**: `make test` y `make coverage`
-- **Arrancar local**: `make run-molu`
-- **MCP Inspector**: `make inspector` (usa npx para levantar el inspector conectado a `bin/molu`)
-- **xolu local con datos de demo**: `make xolu-up` (apagar con `make xolu-down`). El `makefile` elige el script según el sistema operativo; se puede forzar con `XOLU_SCRIPT=scripts/<script>`:
-  - **macOS**: [`scripts/levantar-xolu-macos.sh`](./scripts/levantar-xolu-macos.sh) (puerto por defecto 9191)
-  - **Windows (Git Bash)**: [`scripts/levantar-xolu-windows.sh`](./scripts/levantar-xolu-windows.sh) (puerto por defecto 9090)
-  - **Linux y otros**: [`scripts/levantar-xolu.sh`](./scripts/levantar-xolu.sh) (puerto por defecto 9090)
-
-  Opciones y variables (`XOLU_SRC`, `XOLU_BIN`, `SEEDS_DIR`) en la cabecera de cada script. Con `make inspector` hay que pasar el puerto si no es el 9090: `make inspector XOLU_URL=http://127.0.0.1:9191`.
-
-  **Guía rápida por SO para ejecutar el programa:**
-
-  - **Linux**: `make build && ./bin/molu` (o `make run-molu`). Asegúrate de tener las variables de entorno configuradas: `MOLU_FRONT_XOLU_URL`, `MOLU_FRONT_XOLU_AUTH_MODE`, `MOLU_FRONT_XOLU_TOKEN_FILE`.
-  - **macOS**: Igual que Linux: `make build && ./bin/molu`. El script `levantar-xolu-macos.sh` usa el puerto 9191 por defecto.
-  - **Windows**: `make build` desde PowerShell o CMD, luego ejecuta `.\bin\molu.exe`. Las variables de entorno se establecen típicamente con `set MOLU_FRONT_XOLU_URL=...` en CMD o `$env:MOLU_FRONT_XOLU_URL = ...` en PowerShell.
+14. **`molu_help`** — Devuelve documentación operativa por tema (`topic` opcional). Sin argumentos devuelve el índice general (`overview`) y la lista de temas disponibles:
+    - **Temas integrados en el binario**: `overview`, `primitives`, `errors`.
+    - **Temas de dominio (vía `MOLU_FRONT_HELP_DIR`)**: `work_orders`, `work_orders.execution`, `work_orders.inventory`, `issues`.
 
 ---
 
-## Despliegue, Execution Bridge y Documentación Operativa
+## Funciones de Dominio Publicadas en el Hub (36 métodos)
 
-- **Transportes**: `molu` soporta `MOLU_FRONT_TRANSPORT=stdio` (por defecto) y `streamable-http` (`MOLU_FRONT_HTTP_ADDR`, auth `none` | `bearer`).
-- **Hub y Execution Bridge**: al configurar `MOLU_FRONT_HUB_URL`, `molu` sondea el catálogo del Hub (`MOLU_FRONT_CATALOGUE_POLL_INTERVAL`), combina en `tools/list` los 13 primitivos con las funciones de dominio admitidas por RPI y despacha sus `tools/call` vía `ExecutionBridge` (`MOLU_FRONT_DOMAIN_CALL_TIMEOUT`) resolviendo secretos locales `MOLU_FRONT_TOKEN_<REF>[_FILE]`.
-- **Guías operativas y diagramas**:
-  - [Guía de Despliegue (4 procesos)](./docs/deployment.md)
-  - [Configuración Exhaustiva](./docs/configuration.md)
+Cuando `molu` se conecta al Hub (`MOLU_FRONT_HUB_URL`), `tools/list` presenta una **superficie unificada** compuesta por las herramientas nativas sin namespace seguidas de las funciones de dominio admitidas por el proveedor RPI (`admit-all` o `static-context-rules`), que **siempre llevan el formato `namespace.Nombre`**.
+
+### 1. Publicador de Órdenes de Trabajo (`bin/publisher-orders` — 33 métodos `work_orders.*`)
+
+#### Ciclo de vida y asignación de órdenes (6)
+- **`work_orders.CreateOrder`** — Crea una orden simple (`draft → in_progress → completed`) o basada en la versión vigente y habilitada de una plantilla (`template_id`, `assignment_type`, `responsible_type`, `header_values`, `asset_ids`, `block_responsibles`, `extra_consumable_ids`), abriendo bloques y almacén móvil en un `Commit` atómico.
+- **`work_orders.GetOrder`** — Obtiene el detalle completo de una orden: estado, responsable/reclamante, confirmación y valores de cabecera, bloques ordenados con predecesores y respuestas, existencias del almacén móvil, consumibles registrados/liquidados e historial FSM (órdenes simples).
+- **`work_orders.ListOrders`** — Lista órdenes (más recientes primero) filtrando por `state`, `template_id`, `assignment_type`, `responsible_type` + `responsible_id`, `asset_id`, `created_from`/`created_to`, `backlog=true` (bolsa de trabajo sin reclamar) y `limit`.
+- **`work_orders.AdvanceOrder`** — Avanza el estado de una orden (`start` o `complete`), validando guardas de firma, confirmación previa de cabecera de ejecución (`ConfirmExecutionHeader`), finalización de bloques (`ExecuteBlock`) y concurrencia optimista (`_version`).
+- **`work_orders.ClaimOrder`** — Reclama una orden publicada en la bolsa de trabajo (`board_posting`) para un usuario elegible o representante de cuadrilla/tercerizado (`user_id`, `responsible_id`), protegido contra carreras con `_version`.
+- **`work_orders.AssignOrder`** — Asigna o reasigna una orden abierta a un `user`, `crew` o `third_party` (`direct_assignment`), o la devuelve a la bolsa de trabajo (`board_posting`).
+
+#### Ejecución de cabecera y bloques (2)
+- **`work_orders.ConfirmExecutionHeader`** — Confirma y congela los ítems de cabecera de fase `upon_executing` (exigiendo booleanos obligatorios explícitos) antes de iniciar bloques o avanzar la orden.
+- **`work_orders.ExecuteBlock`** — Inicia (`start`), guarda respuestas parciales (`save`) o completa (`complete`) un bloque de la orden respetando predecesores y validando tipos por línea en el mismo `Commit` que su máquina de estados.
+
+#### Plantillas de órdenes de trabajo (5)
+- **`work_orders.ListTemplates`** — Lista plantillas (por defecto solo versiones `latest`; `include_old_versions=true` incluye históricas) con sus estados, ítems de cabecera, bloques, consumibles, límites de activos e indicador `supported`.
+- **`work_orders.GetTemplate`** — Lee una plantilla completa resolviendo nombres de consumibles y acciones configuradas.
+- **`work_orders.CreateTemplate`** — Crea la versión 1 (`latest=true`) validando estados, cabecera, grafo acíclico de bloques (tope 25 registros por `Commit`), consumibles, acciones, reglas y numeración.
+- **`work_orders.PublishTemplateVersion`** — Publica de forma atómica una nueva versión (`version+1`, `latest=true`) desactivando `latest` en `previous_template_id` bajo control `_version`.
+- **`work_orders.SetTemplateEnabled`** — Habilita o deshabilita la versión vigente de una plantilla para impedir o permitir nuevas órdenes (`template_disabled`).
+
+#### Cuadrillas internas y proveedores tercerizados (8)
+- **`work_orders.ListCrews`** — Lista cuadrillas internas filtrando por `name`, `responsible_user_id` o `member_user_id`.
+- **`work_orders.GetCrew`** — Obtiene una cuadrilla resolviendo los nombres del responsable y sus integrantes.
+- **`work_orders.CreateCrew`** — Crea una cuadrilla activa con responsable y al menos 2 miembros activos distintos.
+- **`work_orders.UpdateCrew`** — Actualiza parcialmente una cuadrilla existente bajo control `_version`.
+- **`work_orders.ListOutsourced`** — Lista proveedores tercerizados filtrando por `name` o `responsible_user_id`.
+- **`work_orders.GetOutsourced`** — Obtiene un proveedor tercerizado con el nombre de su cuenta representante e indicador `has_signature`.
+- **`work_orders.CreateOutsourced`** — Registra un proveedor tercerizado con cuenta representante y firma opcionales.
+- **`work_orders.UpdateOutsourced`** — Actualiza parcialmente un proveedor tercerizado (permite desvincular representante con `""`/`"0"`).
+
+#### Almacenes, consumibles, movimientos y liquidación en órdenes (12)
+- **`work_orders.ListWarehouses`** — Lista almacenes fijos y móviles (`name`, `enabled`, `mobile`).
+- **`work_orders.GetWarehouse`** — Obtiene un almacén con su responsable y detalle de existencias actuales.
+- **`work_orders.CreateWarehouse`** — Crea un almacén fijo validando coordenadas GPS (`lat,lng`) y usuario responsable activo.
+- **`work_orders.UpdateWarehouse`** — Actualiza un almacén fijo (rechaza deshabilitar con `warehouse_has_stock` si conserva saldo).
+- **`work_orders.ListConsumables`** — Lista consumibles con stock total y bandera `low_stock` (`name`, `enabled`, `consumable_type_id`, `low_stock`).
+- **`work_orders.GetConsumable`** — Obtiene un consumible y su desglose de stock por almacén (fijos y móviles).
+- **`work_orders.CreateConsumable`** — Crea un ítem consumible con unidad (`unit_id`), tipo opcional y umbral `stock_min`.
+- **`work_orders.UpdateConsumable`** — Actualiza metadatos y umbrales de un consumible (las cantidades solo cambian vía movimientos).
+- **`work_orders.ListLowStock`** — Lista alertas de stock en o por debajo de `stock_min`, ordenadas por mayor faltante (`warehouse_id`, `consumable_id`).
+- **`work_orders.RegisterMovement`** — Registra movimientos atómicos (`entry`, `exit`, `transfer`, `adjust`) con precisión centesimal e idempotencia por `request_id` (`movement_request`).
+- **`work_orders.RecordOrderConsumable`** — Carga o descarta consumibles en el almacén móvil de una orden en ejecución (`confirm`, `add`, `more`, `skip`) en un único `Commit` con su registro de consumo.
+- **`work_orders.SettleOrderConsumable`** — Liquida un consumible al finalizar la orden registrando lo consumido (`used`, salida definitiva) y devolviendo el sobrante a `return_warehouse_id`.
+
+---
+
+### 2. Publicador de Seguimiento de Incidencias (`bin/publisher-issues` — 3 métodos `issues.*`)
+
+- **`issues.CreateIssue`** — Crea una incidencia operativa (`title`, `description`, `priority`, `severity`, `asset_id`, `reporter_id`), resuelve la categoría de criticidad del activo (`critico` / `normal`), calcula plazos SLA de primera respuesta y resolución e inicializa su máquina de estados de 8 estados (`reported`).
+- **`issues.GetIssue`** — Recupera una incidencia por `issue_id` incluyendo estado actual, plazos SLA, marca de primera respuesta, `reject_reason` y vínculo de agrupación (`master_id`).
+- **`issues.AdvanceIssue`** — Ejecuta una transición del ciclo de vida (`triage`, `start`, `hold`, `resume`, `resolve`, `close`, `reject`, `merge`). Exige `reason` obligatorio en `reject`, registra primera respuesta en `start`, bloquea transiciones individuales sobre incidencias hijas agrupadas (`master_id > 0` → `grouped_child`) y propaga rechazos de guarda `XOLU-INVALID_TRANSITION` verbatim.
+
+---
+
+### 3. Endpoints HTTP del Hub, Transporte MCP y Sidecar OpenUI
+
+- **Hub Standalone (`bin/hub`, por defecto `:8091`)**:
+  - `POST /api/v1/registry/register` | `POST /api/v1/registry/unregister` | `POST /api/v1/registry/list` (equivalentes HTTP de `registry.register`, `registry.unregister`, `registry.list`)
+  - `POST /api/v1/discovery/tools` (catálogo filtrado y puntuado por RPI `Admit`/`Score`)
+  - `GET /healthz` y `GET /metrics`
+- **Frontal `molu` en modo `streamable-http` (por defecto `:8090`, telemetría `:9090`/`:9095`)**:
+  - `POST /mcp` (JSON-RPC 2.0 y respuestas SSE) y `GET /mcp` (stream SSE para `notifications/tools/list_changed`)
+  - `GET /healthz` y `GET /metrics`
+- **Sidecar Web OpenUI (`bin/openui-demo`, opcional con `make build-openui-demo`, por defecto `:8095`)**:
+  - `GET /` (UI web embebida), `GET /healthz`, `GET /api/catalog`, `POST /api/generate`, `POST /api/parse`, `POST /api/run`
+
+---
+
+## Desarrollo, Despliegue y Documentación
+
+- **Tests y cobertura**: `make test` (`go test -v -race ./...`) y `make coverage`.
+- **Ejecución local, MCP Inspector y Despliegue Standalone**: ver [**DEPLOY.md**](./DEPLOY.md).
+- **Documentación técnica y operativa**:
+  - [Arquitectura de Despliegue (4 procesos)](./docs/deployment.md)
+  - [Configuración Exhaustiva de Variables](./docs/configuration.md)
   - [Runbook Operativo](./docs/runbook.md)
   - [Extensibilidad RPI (`Score`)](./docs/rpi-extensibility.md)
   - [Diagramas de secuencia (`.mmd` y `.pdf`)](./docs/diagrams)
+
+---
 
 ## Licencia
 

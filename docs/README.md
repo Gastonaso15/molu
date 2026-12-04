@@ -33,7 +33,7 @@ make inspector
 npx @modelcontextprotocol/inspector ./bin/molu
 ```
 
-Consulte el [README principal](../README.md#ejecución-y-pruebas-con-mcp-inspector) para más detalles y opciones de configuración.
+Consulte el [README principal](../DEPLOY.md#5-ejecución-y-pruebas-con-mcp-inspector) para más detalles y opciones de configuración.
 
 ## License
 
