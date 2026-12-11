@@ -909,6 +909,12 @@ func (p *Parser) evalComponentCall(expr *ExpressionNode, ec *evalContext) (*Elem
 			node.Actions = append(node.Actions, el.Actions...)
 			continue
 		}
+		if na.Value != nil && na.Value.Type == "StateRef" {
+			if node.State == nil {
+				node.State = make(map[string]any)
+			}
+			node.State[na.Key] = na.Value.Identifier
+		}
 		node.Props[na.Key] = val
 	}
 

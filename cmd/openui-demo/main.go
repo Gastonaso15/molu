@@ -104,9 +104,10 @@ type parseRequest struct {
 }
 
 type parseResponse struct {
-	Program     string              `json:"program"`
-	Root        *openui.ElementNode `json:"root,omitempty"`
-	ParseErrors []string            `json:"parse_errors,omitempty"`
+	Program      string              `json:"program"`
+	Root         *openui.ElementNode `json:"root,omitempty"`
+	InitialState map[string]any      `json:"initial_state,omitempty"`
+	ParseErrors  []string            `json:"parse_errors,omitempty"`
 }
 
 type generateRequest struct {
@@ -122,6 +123,7 @@ type generateResponse struct {
 	Prompt           string              `json:"prompt"`
 	Program          string              `json:"program"`
 	Root             *openui.ElementNode `json:"root,omitempty"`
+	InitialState     map[string]any      `json:"initial_state,omitempty"`
 	ParseErrors      []string            `json:"parse_errors,omitempty"`
 	ToolsCount       int                 `json:"tools_count"`
 	CatalogJSONBytes int                 `json:"catalog_json_bytes"`
@@ -270,10 +272,33 @@ func (s *demoServer) handleParse(w http.ResponseWriter, r *http.Request) {
 	}
 	res := openui.Parse(req.Program)
 	writeJSON(w, http.StatusOK, parseResponse{
-		Program:     req.Program,
-		Root:        res.Root,
-		ParseErrors: res.Errors,
+		Program:      req.Program,
+		Root:         res.Root,
+		InitialState: extractInitialState(res.Meta),
+		ParseErrors:  res.Errors,
 	})
+}
+
+func extractInitialState(meta map[string]any) map[string]any {
+	raw, ok := meta["state"].(map[string]any)
+	if !ok || len(raw) == 0 {
+		return nil
+	}
+	out := make(map[string]any)
+	for k, v := range raw {
+		if strings.HasPrefix(k, "$") {
+			clean := strings.TrimPrefix(k, "$")
+			if _, exists := out[clean]; !exists {
+				out[clean] = v
+			}
+			continue
+		}
+		out[k] = v
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
 }
 
 func (s *demoServer) handleGenerate(w http.ResponseWriter, r *http.Request) {
@@ -326,6 +351,7 @@ func (s *demoServer) handleGenerate(w http.ResponseWriter, r *http.Request) {
 		Prompt:           sysPrompt,
 		Program:          program,
 		Root:             res.Root,
+		InitialState:     extractInitialState(res.Meta),
 		ParseErrors:      res.Errors,
 		ToolsCount:       len(tools),
 		CatalogJSONBytes: len(rawCatalog),

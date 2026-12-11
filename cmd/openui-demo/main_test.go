@@ -342,3 +342,161 @@ func TestDemoServer_ConcurrentRequests(t *testing.T) {
 	}
 	wg.Wait()
 }
+
+func TestDemoServer_ParseAndGenerateInitialState(t *testing.T) {
+	mcpStub := &stubMCPCaller{catalog: sampleCatalog()}
+	llmStub := &stubLLMClient{
+		response: "$tab = \"ops\"\nroot = Tabs([], active: $tab)",
+	}
+	mux := newDemoServer(demoConfig{}, mcpStub, llmStub, nil).newMux()
+
+	// 1. /api/parse returns clean initial_state (without $ prefix) and node state refs.
+	parseBody := `{"program":"$estado = \"OPEN\"\nroot = Table(rows: [{id: \"WO-1\"}], filterValue: $estado)"}`
+	recParse := httptest.NewRecorder()
+	mux.ServeHTTP(recParse, httptest.NewRequest(http.MethodPost, "/api/parse", strings.NewReader(parseBody)))
+	if recParse.Code != http.StatusOK {
+		t.Fatalf("expected 200 on /api/parse, got %d: %s", recParse.Code, recParse.Body.String())
+	}
+	var pResp parseResponse
+	if err := json.Unmarshal(recParse.Body.Bytes(), &pResp); err != nil {
+		t.Fatalf("decode parseResponse: %v", err)
+	}
+	if pResp.InitialState["estado"] != "OPEN" {
+		t.Fatalf("expected initial_state[estado]=OPEN, got %#v", pResp.InitialState)
+	}
+	if _, hasDollar := pResp.InitialState["$estado"]; hasDollar {
+		t.Fatalf("did not expect $-prefixed duplicate key in initial_state: %#v", pResp.InitialState)
+	}
+	if pResp.Root == nil || pResp.Root.State["filterValue"] != "$estado" {
+		t.Fatalf("expected root.state[filterValue]=$estado, got %+v", pResp.Root)
+	}
+
+	// 2. /api/generate also returns initial_state and root.state.
+	genBody := `{"tenant":"t1","query":"show tabs"}`
+	recGen := httptest.NewRecorder()
+	mux.ServeHTTP(recGen, httptest.NewRequest(http.MethodPost, "/api/generate", strings.NewReader(genBody)))
+	if recGen.Code != http.StatusOK {
+		t.Fatalf("expected 200 on /api/generate, got %d: %s", recGen.Code, recGen.Body.String())
+	}
+	var gResp generateResponse
+	if err := json.Unmarshal(recGen.Body.Bytes(), &gResp); err != nil {
+		t.Fatalf("decode generateResponse: %v", err)
+	}
+	if gResp.InitialState["tab"] != "ops" {
+		t.Fatalf("expected generate initial_state[tab]=ops, got %#v", gResp.InitialState)
+	}
+	if gResp.Root == nil || gResp.Root.State["active"] != "$tab" {
+		t.Fatalf("expected generate root.state[active]=$tab, got %+v", gResp.Root)
+	}
+}
+
+func TestDemoServer_EmbeddedUI_PresentationModeAndStateHydration(t *testing.T) {
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	rec := httptest.NewRecorder()
+	newDemoServer(demoConfig{}, &stubMCPCaller{}, nil, nil).newMux().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 on /, got %d", rec.Code)
+	}
+	html := rec.Body.String()
+	for _, marker := range []string{
+		`id="presentationBtn"`,
+		`presentation-mode`,
+		`id="presentationRunBanner"`,
+		`initialBindings`,
+		`data.initial_state`,
+		`resolvePropValue`,
+		`togglePresentationMode`,
+	} {
+		if !strings.Contains(html, marker) {
+			t.Fatalf("expected embedded UI to contain %q", marker)
+		}
+	}
+	if strings.Contains(strings.ToLower(html), "seam") {
+		t.Fatalf("domain neutrality violation in embedded UI")
+	}
+}
+
+func TestDemoServer_EmbeddedUI_PresentationPresets(t *testing.T) {
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	rec := httptest.NewRecorder()
+	newDemoServer(demoConfig{}, &stubMCPCaller{}, nil, nil).newMux().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 on /, got %d", rec.Code)
+	}
+	html := rec.Body.String()
+	for _, marker := range []string{
+		`id="presetSelect"`,
+		`PRESENTATION_PRESETS`,
+		`loadPresentationPreset`,
+		`Resumen Ejecutivo`,
+		`Operación en Vivo`,
+		`Guardas FSM`,
+		`Aislamiento por Rol`,
+	} {
+		if !strings.Contains(html, marker) {
+			t.Fatalf("expected embedded UI to contain preset marker %q", marker)
+		}
+	}
+	if strings.Contains(strings.ToLower(html), "seam") {
+		t.Fatalf("domain neutrality violation in presentation presets")
+	}
+}
+
+func TestDemoServer_EmbeddedUI_InteractiveComponents(t *testing.T) {
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	rec := httptest.NewRecorder()
+	newDemoServer(demoConfig{}, &stubMCPCaller{}, nil, nil).newMux().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 on /, got %d", rec.Code)
+	}
+	html := rec.Body.String()
+	for _, marker := range []string{
+		`renderTabsNode`,
+		`renderBadgeNode`,
+		`ui-divider`,
+		`ui-table-search`,
+		`filterField`,
+		`filterValue`,
+		`selectTo`,
+		`applyRowSelection`,
+	} {
+		if !strings.Contains(html, marker) {
+			t.Fatalf("expected embedded UI to contain %q", marker)
+		}
+	}
+}
+
+func TestDemoServer_EmbeddedUI_PresetProgramsParseCleanly(t *testing.T) {
+	lines := strings.Split(embeddedIndexHTML, "\n")
+	var programs []string
+	var cur []string
+	inProgram := false
+	for _, raw := range lines {
+		trimmed := strings.TrimSpace(raw)
+		if strings.HasPrefix(trimmed, "program: [") {
+			inProgram = true
+			cur = nil
+			continue
+		}
+		if inProgram && strings.HasPrefix(trimmed, "].join(") {
+			programs = append(programs, strings.Join(cur, "\n"))
+			inProgram = false
+			continue
+		}
+		if inProgram {
+			s := strings.TrimSuffix(trimmed, ",")
+			if len(s) >= 2 && s[0] == '\'' && s[len(s)-1] == '\'' {
+				cur = append(cur, s[1:len(s)-1])
+			}
+		}
+	}
+	if len(programs) != 4 {
+		t.Fatalf("expected 4 embedded presentation preset programs, found %d", len(programs))
+	}
+	for i, prog := range programs {
+		res := openui.Parse(prog)
+		if len(res.Errors) != 0 || res.Root == nil {
+			t.Fatalf("preset %d failed to parse cleanly: root=%+v errs=%v", i+1, res.Root, res.Errors)
+		}
+	}
+}

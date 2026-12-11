@@ -418,6 +418,199 @@
       font-size: 11px;
       color: var(--muted);
     }
+
+    body.presentation-mode main {
+      grid-template-columns: 1fr;
+      max-width: 1260px;
+      margin: 0 auto;
+    }
+
+    body.presentation-mode #axis1Panel,
+    body.presentation-mode #axis2Panel,
+    body.presentation-mode .prompt-row,
+    body.presentation-mode #codeViewerWrap,
+    body.presentation-mode #toggleCodeBtn,
+    body.presentation-mode #ratioBadge {
+      display: none !important;
+    }
+
+    body.presentation-mode #canvasSection {
+      border-color: rgba(79, 140, 255, 0.35);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+      padding: 20px;
+    }
+
+    .presentation-banner {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+    }
+
+    .presentation-banner .banner-close {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      padding: 2px 8px;
+      font-size: 12px;
+    }
+
+    .ui-tabs {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .ui-tab-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 8px;
+    }
+
+    .ui-tab-btn {
+      background: var(--panel-alt);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      padding: 6px 12px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .ui-tab-btn.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    .ui-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      background: var(--panel-alt);
+      border: 1px solid var(--border);
+      color: var(--text);
+      width: fit-content;
+    }
+
+    .ui-badge.ok {
+      color: var(--ok);
+      border-color: rgba(46, 204, 113, 0.45);
+      background: rgba(46, 204, 113, 0.12);
+    }
+
+    .ui-badge.warn {
+      color: var(--warn);
+      border-color: rgba(245, 166, 35, 0.45);
+      background: rgba(245, 166, 35, 0.12);
+    }
+
+    .ui-badge.err {
+      color: var(--err);
+      border-color: rgba(255, 92, 122, 0.5);
+      background: rgba(255, 92, 122, 0.12);
+    }
+
+    .ui-badge.info {
+      color: var(--accent);
+      border-color: rgba(79, 140, 255, 0.45);
+      background: var(--accent-soft);
+    }
+
+    .ui-divider {
+      border: 0;
+      border-top: 1px solid var(--border);
+      margin: 6px 0;
+      width: 100%;
+    }
+
+    .ui-divider-label {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--muted);
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      margin: 4px 0;
+    }
+
+    .ui-divider-label::before,
+    .ui-divider-label::after {
+      content: "";
+      flex: 1;
+      border-top: 1px solid var(--border);
+    }
+
+    .ui-table-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .ui-table-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .ui-table-search {
+      min-width: 200px;
+      flex: 1;
+      max-width: 320px;
+      font-size: 12px;
+      padding: 5px 9px;
+    }
+
+    .ui-table-meta {
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    table.ui-table tr.selectable {
+      cursor: pointer;
+    }
+
+    table.ui-table tr.selectable:hover td {
+      background: rgba(79, 140, 255, 0.12);
+    }
+
+    table.ui-table tr.selected td {
+      background: rgba(79, 140, 255, 0.24);
+      border-color: var(--accent);
+    }
+
+    .presentation-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 10px;
+      background: var(--panel-alt);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+
+    .presentation-bar .preset-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .preset-desc {
+      font-size: 12px;
+      color: var(--muted);
+    }
   </style>
 </head>
 
@@ -433,11 +626,12 @@
       <label class="inline">Roles <input id="rolesInput" value="operator" size="16"
           placeholder="comma,separated"></label>
       <button id="refreshCatalogBtn" class="secondary">Load Catalog</button>
+      <button id="presentationBtn" class="secondary">Modo Presentación</button>
     </div>
   </header>
 
   <main>
-    <section class="card">
+    <section id="axis1Panel" class="card">
       <h2>
         <span>Axis 1 · Admitted Catalog</span>
         <span id="catalogCount" class="badge">0</span>
@@ -446,11 +640,22 @@
       <div id="catalogList" class="catalog-list"></div>
     </section>
 
-    <section class="card">
+    <section id="canvasSection" class="card">
       <h2>
-        <span>Generative OpenUI Lang Canvas</span>
+        <span id="canvasTitle">Generative OpenUI Lang Canvas</span>
         <button id="toggleCodeBtn" class="secondary small">Toggle OpenUI Code</button>
       </h2>
+      <div class="presentation-bar">
+        <div class="preset-controls">
+          <label class="inline">Escenario
+            <select id="presetSelect"></select>
+          </label>
+          <button id="prevPresetBtn" type="button" class="secondary small" title="Escenario anterior">◀</button>
+          <button id="nextPresetBtn" type="button" class="secondary small" title="Siguiente escenario">▶</button>
+          <button id="loadPresetBtn" type="button" class="small">Cargar Escenario</button>
+        </div>
+        <span id="presetDesc" class="preset-desc">Elegí un escenario precargado en español para presentar al cliente.</span>
+      </div>
       <div class="prompt-row">
         <textarea id="queryInput"
           placeholder="Describe the operational view or action (e.g., Show active records table and creation form)..."></textarea>
@@ -462,6 +667,7 @@
 
       <div id="stateBar" class="state-bar"></div>
       <div id="parseErrors" class="taxonomy-box err" style="display:none;"></div>
+      <div id="presentationRunBanner" class="taxonomy-box" style="display:none;"></div>
       <div id="uiCanvas" class="canvas">
         <div style="color:var(--muted);font-size:13px;">Load the catalog or click <strong>Generate UI</strong> (or
           <strong>Load Sample</strong>) to render interactive OpenUI components.
@@ -489,7 +695,7 @@
       </div>
     </section>
 
-    <section class="card">
+    <section id="axis2Panel" class="card">
       <h2><span>Axis 2 · Direct &amp; @Run Execution</span></h2>
       <div class="ui-form">
         <label class="ui-field">MCP Tool Name
@@ -514,6 +720,11 @@
       tools: [],
       components: [],
       bindings: {},
+      initialBindings: {},
+      presentationMode: false,
+      localTabs: {},
+      tableSearch: {},
+      selectedRow: null,
       queryData: {},
       queryErrors: [],
       queryDone: false,
@@ -699,7 +910,12 @@
       }
 
       function applyParsedResponse(data) {
-        state.bindings = {};
+        const init = (data && data.initial_state && typeof data.initial_state === "object") ? data.initial_state : {};
+        state.initialBindings = Object.assign({}, init);
+        state.bindings = Object.assign({}, init);
+        state.localTabs = {};
+        state.tableSearch = {};
+        state.selectedRow = null;
         state.program = data.program || "";
         $("programInput").value = state.program;
         if (data.prompt) {
@@ -750,7 +966,19 @@
         canvas.appendChild(renderNode(state.root));
       }
 
-      function resolveDynamicText(props) {
+      function resolvePropValue(node, propKey) {
+        const props = (node && node.props) || {};
+        const ref = node && node.state && node.state[propKey];
+        if (ref) {
+          const key = String(ref).replace(/^\$/, "");
+          if (Object.prototype.hasOwnProperty.call(state.bindings, key)) {
+            return state.bindings[key];
+          }
+        }
+        return props[propKey];
+      }
+
+      function resolveDynamicText(props, node) {
         if (!props) return "";
         if (props.state_ref) {
           const key = String(props.state_ref).replace(/^\$/, "");
@@ -758,10 +986,28 @@
             return String(state.bindings[key]);
           }
         }
-        if (props.text !== undefined && props.text !== null) return String(props.text);
-        if (props.title !== undefined && props.title !== null) return String(props.title);
-        if (props.label !== undefined && props.label !== null) return String(props.label);
+        for (const k of ["text", "title", "label"]) {
+          const v = node ? resolvePropValue(node, k) : props[k];
+          if (v !== undefined && v !== null) return String(v);
+        }
         return "";
+      }
+
+      function resolveActionArgs(val) {
+        if (typeof val === "string" && val.startsWith("$")) {
+          const key = val.slice(1);
+          if (Object.prototype.hasOwnProperty.call(state.bindings, key)) {
+            return state.bindings[key];
+          }
+          return val;
+        }
+        if (Array.isArray(val)) return val.map(resolveActionArgs);
+        if (val && typeof val === "object") {
+          const out = {};
+          for (const [k, v] of Object.entries(val)) out[k] = resolveActionArgs(v);
+          return out;
+        }
+        return val;
       }
 
       function handleNodeAction(act, formInputs) {
@@ -777,7 +1023,11 @@
         if (act.name === "@Reset") {
           const rawKey = String((act.args && act.args[0]) || "").replace(/^\$/, "");
           if (rawKey) {
-            delete state.bindings[rawKey];
+            if (Object.prototype.hasOwnProperty.call(state.initialBindings, rawKey)) {
+              state.bindings[rawKey] = state.initialBindings[rawKey];
+            } else {
+              delete state.bindings[rawKey];
+            }
             renderElementTree();
           }
           return;
@@ -789,7 +1039,7 @@
             tool = compByName.ToolName;
           }
           const rawArgObj = act.args && act.args[1] && typeof act.args[1] === "object" && !Array.isArray(act.args[1]) ? act.args[1] : {};
-          const mergedArgs = Object.assign({}, rawArgObj, act.named_args || {});
+          const mergedArgs = resolveActionArgs(Object.assign({}, rawArgObj, act.named_args || {}));
           if (formInputs) {
             for (const [k, entry] of Object.entries(formInputs)) {
               const inp = entry && entry.el ? entry.el : entry;
@@ -884,7 +1134,18 @@
               const data = await res.json();
               if (token !== state.runToken) return; // a newer program replaced this one
               if (data.ok) {
-                state.queryData[key] = extractRowsFromResult(data.result) || [];
+                const rows = extractRowsFromResult(data.result) || [];
+                state.queryData[key] = rows;
+                if (rows.length > 0 && q.tool === "work_orders.ListOrders") {
+                  const firstId = rows[0].id ?? rows[0].order_id;
+                  if (firstId !== undefined && firstId !== null && String(firstId) !== "") {
+                    for (const k of ["fsmOrder", "ordenViva"]) {
+                      if (Object.prototype.hasOwnProperty.call(state.bindings, k) && !state.bindings[k]) {
+                        state.bindings[k] = String(firstId);
+                      }
+                    }
+                  }
+                }
               } else {
                 const te = data.typed_error || {};
                 state.queryErrors.push(q.tool + ": " + (te.code || "error") + (te.message ? " — " + te.message : ""));
@@ -984,14 +1245,14 @@
           if (type === "CardHeader") {
             const el = document.createElement("div");
             el.className = "ui-card-header";
-            el.textContent = resolveDynamicText(props) || "Section";
+            el.textContent = resolveDynamicText(props, node) || "Section";
             return el;
           }
 
           if (type === "Card") {
             const el = document.createElement("div");
             el.className = "ui-card";
-            const heading = resolveDynamicText(props);
+            const heading = resolveDynamicText(props, node);
             if (heading) {
               const h = document.createElement("div");
               h.className = "ui-card-header";
@@ -1003,20 +1264,48 @@
           }
 
           if (type === "Table") {
-            return renderTableNode(props, children);
+            return renderTableNode(props, children, node);
+          }
+
+          if (type === "Tabs") {
+            return renderTabsNode(node, props, children);
+          }
+
+          if (type === "Tab") {
+            const panel = document.createElement("div");
+            panel.className = "ui-stack";
+            for (const ch of children) panel.appendChild(renderNode(ch));
+            return panel;
+          }
+
+          if (type === "Badge") {
+            return renderBadgeNode(node, props);
+          }
+
+          if (type === "Divider") {
+            const label = resolveDynamicText(props, node);
+            if (label) {
+              const div = document.createElement("div");
+              div.className = "ui-divider-label";
+              div.textContent = label;
+              return div;
+            }
+            const hr = document.createElement("hr");
+            hr.className = "ui-divider";
+            return hr;
           }
 
           if (type === "Chart") {
-            return renderChartNode(props, children);
+            return renderChartNode(props, children, node);
           }
 
           if (type === "KPI" || type === "Metric" || type === "Stat") {
-            return renderKPINode(props, children);
+            return renderKPINode(props, children, node);
           }
 
           if (type === "Button" || type === "button") {
             const btn = document.createElement("button");
-            btn.textContent = resolveDynamicText(props) || "Run";
+            btn.textContent = resolveDynamicText(props, node) || "Run";
             const childActions = [];
             for (const ch of children) {
               childActions.push(...collectNodeActions(ch));
@@ -1058,16 +1347,16 @@
 
             const inputs = {};
             const shownKeys = new Set();
-            for (const [k, v] of Object.entries(props)) {
+            for (const [k, rawPropVal] of Object.entries(props)) {
               if (k === "tool" || k === "label" || k === "title" || k === "text" || k === "args" || k === "state_ref") continue;
+              const v = resolvePropValue(node, k);
               shownKeys.add(k);
               const field = document.createElement("label");
               field.className = "ui-field";
               field.textContent = k;
               const inp = document.createElement("input");
               inp.value = v !== null && v !== undefined ? String(v) : "";
-              inputs[k] = inp;
-              inputs[k] = { el: inp, type: typeof v === "number" ? "number" : "string" };
+              inputs[k] = { el: inp, type: typeof (v !== undefined ? v : rawPropVal) === "number" ? "number" : "string" };
               field.appendChild(inp);
               wrap.appendChild(field);
             }
@@ -1098,30 +1387,202 @@
             }
 
             const span = document.createElement("div");
-            const txt = resolveDynamicText(props);
+            const txt = resolveDynamicText(props, node);
             span.textContent = txt || (children.length ? "" : JSON.stringify(props));
             for (const ch of children) span.appendChild(renderNode(ch));
             return span;
           }
 
-          function renderTableNode(props, children) {
+          function renderTabsNode(node, props, children) {
+            const flatTabs = children.flatMap((c) => (c && c.type === "List" && Array.isArray(c.children)) ? c.children : [c])
+              .filter((c) => c && c.type === "Tab");
+            const wrap = document.createElement("div");
+            wrap.className = "ui-tabs";
+            if (!flatTabs.length) {
+              for (const ch of children) wrap.appendChild(renderNode(ch));
+              return wrap;
+            }
+
+            const tabKey = String(resolvePropValue(node, "id") || flatTabs.map((t, i) => (t.props && t.props.id) || i).join("|"));
+            const boundVar = (node && node.state && (node.state.active || node.state.activeTab)) || props.bindTo || "";
+            const boundKey = boundVar ? String(boundVar).replace(/^\$/, "") : "";
+
+            const tabInfos = flatTabs.map((tab, idx) => {
+              const tProps = tab.props || {};
+              const label = resolvePropValue(tab, "label") || resolvePropValue(tab, "title") || resolveDynamicText(tProps, tab) || ("Pestaña " + (idx + 1));
+              const id = String(resolvePropValue(tab, "id") || tProps.key || label || idx);
+              return { tab, id, label: String(label) };
+            });
+
+            let activeId = boundKey && Object.prototype.hasOwnProperty.call(state.bindings, boundKey)
+              ? String(state.bindings[boundKey])
+              : String(resolvePropValue(node, "active") || resolvePropValue(node, "activeTab") || state.localTabs[tabKey] || tabInfos[0].id);
+            if (!tabInfos.some((t) => t.id === activeId)) {
+              activeId = tabInfos[0].id;
+            }
+
+            const bar = document.createElement("div");
+            bar.className = "ui-tab-bar";
+            const panel = document.createElement("div");
+            panel.className = "ui-stack";
+
+            for (const info of tabInfos) {
+              const btn = document.createElement("button");
+              btn.type = "button";
+              btn.className = "ui-tab-btn" + (info.id === activeId ? " active" : "");
+              btn.textContent = info.label;
+              btn.onclick = () => {
+                if (boundKey) {
+                  state.bindings[boundKey] = info.id;
+                } else {
+                  state.localTabs[tabKey] = info.id;
+                }
+                renderElementTree();
+              };
+              bar.appendChild(btn);
+            }
+
+            const activeInfo = tabInfos.find((t) => t.id === activeId) || tabInfos[0];
+            for (const ch of (activeInfo.tab.children || [])) {
+              panel.appendChild(renderNode(ch));
+            }
+            wrap.appendChild(bar);
+            wrap.appendChild(panel);
+            return wrap;
+          }
+
+          function renderBadgeNode(node, props) {
+            const span = document.createElement("span");
+            const variant = String(resolvePropValue(node, "variant") || "info").toLowerCase();
+            const norm = variant === "success" ? "ok" : (variant === "warning" ? "warn" : (variant === "error" ? "err" : variant));
+            span.className = "ui-badge " + (["ok", "warn", "err", "info"].includes(norm) ? norm : "info");
+            span.textContent = resolveDynamicText(props, node) || String(resolvePropValue(node, "value") || "");
+            return span;
+          }
+
+          function applyRowSelection(row, tblNode, targetVar, fieldName) {
+            state.selectedRow = row;
+            const val = row && fieldName ? row[fieldName] : undefined;
+            const cleanVar = targetVar ? String(targetVar).replace(/^\$/, "") : "";
+            if (cleanVar && val !== undefined) {
+              state.bindings[cleanVar] = val;
+            }
+            if (val !== undefined) {
+              const argsEl = $("runArgsInput");
+              if (argsEl && argsEl.value.trim() === "{}") {
+                argsEl.value = JSON.stringify({ [fieldName]: val }, null, 2);
+              }
+            }
+            if (cleanVar) {
+              renderElementTree();
+            }
+          }
+
+          function renderTableNode(props, children, node) {
+            let sourceRows = Array.isArray(props.rows) ? props.rows : null;
+            if (!sourceRows && props.from) {
+              sourceRows = evalRows(props.from);
+            }
+            if (!sourceRows && children.length === 1) {
+              const maybeRows = evalRows(children[0]);
+              if (maybeRows) sourceRows = maybeRows;
+            }
+
+            if (Array.isArray(sourceRows)) {
+              const filterField = resolvePropValue(node, "filterField");
+              const rawFilterValue = resolvePropValue(node, "filterValue");
+              let rows = sourceRows;
+              const fv = rawFilterValue !== undefined && rawFilterValue !== null ? String(rawFilterValue).trim() : "";
+              if (filterField && fv && !["all", "todas", "todos", "*"].includes(fv.toLowerCase())) {
+                rows = sourceRows.filter((r) => r && String(r[filterField] ?? "").toLowerCase() === fv.toLowerCase());
+              }
+
+              const cols = sourceRows.length > 0 && typeof sourceRows[0] === "object"
+                ? Object.keys(sourceRows[0])
+                : [];
+              const wrap = document.createElement("div");
+              wrap.className = "ui-table-wrap";
+
+              const tblKey = String(resolvePropValue(node, "title") || filterField || ("tbl_" + cols.join("_")));
+              const selectToRaw = (node && node.state && node.state.selectTo) || props.selectTo || "";
+              const selectToKey = String(selectToRaw).replace(/^\$/, "");
+              const selectField = resolvePropValue(node, "selectField") || ["id", "order_id", "issue_id"].find((f) => cols.includes(f)) || cols[0] || "";
+
+              const tbl = document.createElement("table");
+              tbl.className = "ui-table";
+              if (cols.length > 0) {
+                const thead = document.createElement("thead");
+                thead.innerHTML = "<tr>" + cols.map((c) => "<th>" + escapeHtml(c) + "</th>").join("") + "</tr>";
+                tbl.appendChild(thead);
+              }
+              const tbody = document.createElement("tbody");
+              tbl.appendChild(tbody);
+
+              const metaEl = document.createElement("span");
+              metaEl.className = "ui-table-meta";
+
+              const renderBodyRows = (searchTerm) => {
+                const q = String(searchTerm || "").trim().toLowerCase();
+                const visible = q
+                  ? rows.filter((r) => cols.some((c) => String(r[c] ?? "").toLowerCase().includes(q)))
+                  : rows;
+                tbody.innerHTML = "";
+                const activeSel = selectToKey && Object.prototype.hasOwnProperty.call(state.bindings, selectToKey)
+                  ? state.bindings[selectToKey]
+                  : (state.selectedRow && selectField ? state.selectedRow[selectField] : undefined);
+
+                if (visible.length === 0) {
+                  const tr = document.createElement("tr");
+                  tr.innerHTML = '<td colspan="' + Math.max(1, cols.length) + '" style="color:var(--muted);">Sin resultados para los criterios actuales.</td>';
+                  tbody.appendChild(tr);
+                } else {
+                  for (const row of visible) {
+                    const tr = document.createElement("tr");
+                    const rowVal = selectField ? row[selectField] : undefined;
+                    if (selectToRaw || props.selectable) {
+                      tr.className = "selectable" + (activeSel !== undefined && activeSel !== "" && String(rowVal) === String(activeSel) ? " selected" : "");
+                      tr.onclick = () => {
+                        applyRowSelection(row, node, selectToRaw, selectField);
+                        if (!selectToKey) {
+                          tbody.querySelectorAll("tr.selected").forEach((el) => el.classList.remove("selected"));
+                          tr.classList.add("selected");
+                        }
+                      };
+                    }
+                    tr.innerHTML = cols.map((c) => "<td>" + escapeHtml(String(row[c] ?? "")) + "</td>").join("");
+                    tbody.appendChild(tr);
+                  }
+                }
+                const filterNote = (filterField && fv && !["all", "todas", "todos", "*"].includes(fv.toLowerCase()))
+                  ? " · filtro " + filterField + "=" + fv
+                  : "";
+                metaEl.textContent = visible.length + " de " + rows.length + " filas" + filterNote;
+              };
+
+              if (props.searchable !== false) {
+                const toolbar = document.createElement("div");
+                toolbar.className = "ui-table-toolbar";
+                const searchInp = document.createElement("input");
+                searchInp.type = "search";
+                searchInp.className = "ui-table-search";
+                searchInp.placeholder = resolvePropValue(node, "searchPlaceholder") || "Buscar en tabla...";
+                searchInp.value = state.tableSearch[tblKey] || "";
+                searchInp.oninput = () => {
+                  state.tableSearch[tblKey] = searchInp.value;
+                  renderBodyRows(searchInp.value);
+                };
+                toolbar.appendChild(searchInp);
+                toolbar.appendChild(metaEl);
+                wrap.appendChild(toolbar);
+              }
+
+              renderBodyRows(state.tableSearch[tblKey] || "");
+              wrap.appendChild(tbl);
+              return wrap;
+            }
+
             const tbl = document.createElement("table");
             tbl.className = "ui-table";
-            const rows = Array.isArray(props.rows) ? props.rows : [];
-            if (rows.length > 0 && typeof rows[0] === "object") {
-              const cols = Object.keys(rows[0]);
-              const thead = document.createElement("thead");
-              thead.innerHTML = "<tr>" + cols.map((c) => "<th>" + escapeHtml(c) + "</th>").join("") + "</tr>";
-              tbl.appendChild(thead);
-              const tbody = document.createElement("tbody");
-              for (const row of rows) {
-                const tr = document.createElement("tr");
-                tr.innerHTML = cols.map((c) => "<td>" + escapeHtml(String(row[c] ?? "")) + "</td>").join("");
-                tbody.appendChild(tr);
-              }
-              tbl.appendChild(tbody);
-              return tbl;
-            }
             const tbody = document.createElement("tbody");
             if (children.length === 0) {
               const tr = document.createElement("tr");
@@ -1142,11 +1603,12 @@
 
           const CHART_PALETTE = ["#4f8cff", "#2ecc71", "#f5a623", "#a78bfa", "#38bdf8", "#ff5c7a"];
 
-          function renderKPINode(props, children) {
+          function renderKPINode(props, children, node) {
             const card = document.createElement("div");
             card.className = "ui-kpi";
-            const label = props.label || props.title || (Array.isArray(props.args) && props.args[0]) || resolveDynamicText(props) || "Metric";
-            let val = props.value !== undefined ? props.value : (Array.isArray(props.args) && props.args.length > 1 ? props.args[1] : "—");
+            const label = resolvePropValue(node, "label") || resolvePropValue(node, "title") || (Array.isArray(props.args) && props.args[0]) || resolveDynamicText(props, node) || "Metric";
+            let val = resolvePropValue(node, "value");
+            if (val === undefined) val = (Array.isArray(props.args) && props.args.length > 1 ? props.args[1] : "—");
             // KPI("Total", Count(of: query)): evaluate against the live rows once they are loaded.
             const dyn = (children || []).find((c) => c && c.type === "Count") ||
               (val && typeof val === "object" ? val : null);
@@ -1154,7 +1616,7 @@
               const n = evalNumber(dyn);
               val = Number.isFinite(n) ? n : (state.queryDone ? "—" : "…");
             }
-            const sub = props.delta || props.sub || (Array.isArray(props.args) && props.args.length > 2 ? props.args[2] : "");
+            const sub = resolvePropValue(node, "delta") || resolvePropValue(node, "sub") || (Array.isArray(props.args) && props.args.length > 2 ? props.args[2] : "");
             card.innerHTML =
               '<div class="ui-kpi-label">' + escapeHtml(label) + '</div>' +
               '<div class="ui-kpi-value">' + escapeHtml(val) + '</div>' +
@@ -1162,11 +1624,11 @@
             return card;
           }
 
-          function renderChartNode(props, children) {
+          function renderChartNode(props, children, node) {
             const box = document.createElement("div");
             box.className = "ui-card";
-            const title = props.title || resolveDynamicText(props) || "Metrics Overview";
-            const kind = String(props.kind || props.chart_type || "bar").toLowerCase();
+            const title = resolvePropValue(node, "title") || resolveDynamicText(props, node) || "Metrics Overview";
+            const kind = String(resolvePropValue(node, "kind") || resolvePropValue(node, "chart_type") || "bar").toLowerCase();
             box.innerHTML = '<div class="ui-card-header">' + escapeHtml(title) + '</div>';
 
             const live = liveChartSeries(props);
@@ -1349,6 +1811,18 @@
             body.appendChild(tbl);
           }
 
+          function showPresentationBanner(kind, htmlContent) {
+            const banner = $("presentationRunBanner");
+            if (!banner) return;
+            banner.className = "taxonomy-box presentation-banner " + (kind === "ok" ? "ok" : (kind === "err" ? "err" : ""));
+            banner.style.display = "flex";
+            banner.innerHTML = '<div>' + htmlContent + '</div><button type="button" class="banner-close" title="Cerrar">×</button>';
+            const closeBtn = banner.querySelector(".banner-close");
+            if (closeBtn) {
+              closeBtn.onclick = () => { banner.style.display = "none"; };
+            }
+          }
+
           async function executeRun(tool, args) {
             const { tenant, roles } = currentContext();
             const box = $("runResultBox");
@@ -1356,6 +1830,9 @@
             box.className = "taxonomy-box";
             box.innerHTML = '<span style="color:var(--muted);">Executing via molu...</span>';
             raw.style.display = "none";
+            if (state.presentationMode) {
+              showPresentationBanner("info", '<span style="color:var(--muted);">Ejecutando <code>' + escapeHtml(tool) + '</code> en molu…</span>');
+            }
 
             try {
               const res = await fetch("/api/run", {
@@ -1369,7 +1846,29 @@
               if (data.ok) {
                 box.className = "taxonomy-box ok";
                 box.innerHTML = '<strong>HTTP ' + res.status + ' · OK</strong><br>Tool <code>' + escapeHtml(tool) + "</code> completed cleanly.";
+                showPresentationBanner("ok", '<span class="pill ok">HTTP ' + res.status + ' · OK</span> <strong>' + escapeHtml(tool) + '</strong> ejecutado correctamente.');
                 renderLiveResultVisual(tool, data.result);
+                if (data.result && typeof data.result === "object") {
+                  const newOrderId = data.result.order_id ?? data.result.id;
+                  const newMachineId = data.result.machine_id;
+                  let changed = false;
+                  if (newOrderId !== undefined && newOrderId !== null && String(newOrderId) !== "" && Object.prototype.hasOwnProperty.call(state.bindings, "fsmOrder")) {
+                    state.bindings.fsmOrder = String(newOrderId);
+                    changed = true;
+                  }
+                  if (newMachineId !== undefined && newMachineId !== null && String(newMachineId) !== "" && Object.prototype.hasOwnProperty.call(state.bindings, "fsmMachine")) {
+                    state.bindings.fsmMachine = String(newMachineId);
+                    changed = true;
+                  }
+                  if (tool === "work_orders.CreateOrder" && state.root) {
+                    state.queryData = {};
+                    state.queryDone = false;
+                    const token = (state.runToken = (state.runToken || 0) + 1);
+                    autoRunQueries(state.root, token);
+                  } else if (changed) {
+                    renderElementTree();
+                  }
+                }
               } else {
                 $("liveVisualWrap").style.display = "none";
                 showRunError(res.status, data.typed_error || { code: "ERROR", message: data.error });
@@ -1385,8 +1884,26 @@
             const code = (typed && typed.code) || "ERROR";
             const msg = (typed && typed.message) || "Unknown error";
             const details = typed && typed.details ? "<br><small>" + escapeHtml(JSON.stringify(typed.details)) + "</small>" : "";
-            box.innerHTML = '<span class="pill err">HTTP ' + status + " · " + escapeHtml(code) + "</span><div style='margin-top:6px;'>" + escapeHtml(msg) + details + "</div>";
+            const htmlMsg = '<span class="pill err">HTTP ' + status + " · " + escapeHtml(code) + "</span><div style='margin-top:6px;'>" + escapeHtml(msg) + details + "</div>";
+            box.innerHTML = htmlMsg;
+            showPresentationBanner("err", htmlMsg);
           }
+
+          function togglePresentationMode(force) {
+            state.presentationMode = typeof force === "boolean" ? force : !state.presentationMode;
+            document.body.classList.toggle("presentation-mode", state.presentationMode);
+            const btn = $("presentationBtn");
+            if (btn) {
+              btn.textContent = state.presentationMode ? "Volver a Workbench" : "Modo Presentación";
+              btn.className = state.presentationMode ? "" : "secondary";
+            }
+            const title = $("canvasTitle");
+            if (title) {
+              title.textContent = state.presentationMode ? "Presentación Interactiva · OpenUI" : "Generative OpenUI Lang Canvas";
+            }
+          }
+
+          $("presentationBtn").onclick = () => togglePresentationMode();
 
           function escapeHtml(s) {
             return String(s)
@@ -1556,6 +2073,158 @@
             }
             executeRun(tool, args);
           };
+
+          const PRESENTATION_PRESETS = [
+            {
+              id: "exec",
+              title: "1. Resumen Ejecutivo (Datos Precargados)",
+              subtitle: "Tablero interactivo en español con KPIs, gráficos SVG, pestañas y tabla filtrable sin depender del LLM.",
+              program: [
+                '$vista = "Resumen Operativo · Presentación al Cliente"',
+                '$tab = "resumen"',
+                '$estado = "TODAS"',
+                '$ordenSel = "WO-101"',
+                '$incSel = "INC-204"',
+                'root = Stack([hdr, tabs])',
+                'hdr = CardHeader($vista)',
+                'tabs = Tabs([tResumen, tOrdenes, tIncidencias], active: $tab)',
+                'tResumen = Tab("Resumen Ejecutivo", id: "resumen", [kpis, chartsRow, divQuick, quickRow])',
+                'kpis = Row([k1, k2, k3, k4])',
+                'k1 = KPI("Órdenes Activas", 24, "+18% vs semana previa")',
+                'k2 = KPI("Cumplimiento SLA", "96.4%", "objetivo 95%")',
+                'k3 = KPI("Incidencias Críticas", 3, "atención inmediata")',
+                'k4 = KPI("Compresión OpenUI", "68%", "menos tokens vs JSON")',
+                'chartsRow = Row([cEstados, cCuadrillas, cTendencia])',
+                'cEstados = Chart("Órdenes por Estado", labels: ["draft", "in_progress", "completed"], values: [4, 12, 8], kind: "donut")',
+                'cCuadrillas = Chart("Carga por Cuadrilla", labels: ["Norte", "Sur", "Centro", "Mantenimiento"], values: [7, 5, 8, 4], kind: "bar")',
+                'cTendencia = Chart("Cierres Semanales", labels: ["S1", "S2", "S3", "S4"], values: [11, 15, 19, 24], kind: "line")',
+                'divQuick = Divider("Navegación rápida y consultas")',
+                'quickRow = Row([btnVerOrdenes, btnVistaOp, btnRestaurar, btnListReal])',
+                'btnVerOrdenes = Button("Ir a Órdenes Precargadas", @Set($tab, "ordenes"))',
+                'btnVistaOp = Button("Cambiar título", @Set($vista, "Tablero Operativo · Vista Detallada"))',
+                'btnRestaurar = Button("Restaurar título", @Reset($vista))',
+                'btnListReal = Button("Consultar órdenes reales en molu", @Run("work_orders.ListOrders", {limit: 20}))',
+                'tOrdenes = Tab("Órdenes Precargadas", id: "ordenes", [filtrosCard, tblOrdenes, accionOrdenCard])',
+                'filtrosCard = Card("Filtrar órdenes por estado (instantáneo)", [Row([fAll, fDraft, fProg, fComp, fReset]), estadoBadge])',
+                'estadoBadge = Badge(text: $estado, variant: "info")',
+                'fAll = Button("Todas", @Set($estado, "TODAS"))',
+                'fDraft = Button("Borrador (draft)", @Set($estado, "draft"))',
+                'fProg = Button("En curso (in_progress)", @Set($estado, "in_progress"))',
+                'fComp = Button("Completadas (completed)", @Set($estado, "completed"))',
+                'fReset = Button("Limpiar filtro", @Reset($estado))',
+                'tblOrdenes = Table(title: "ordenes_demo", rows: [{orden: "WO-101", titulo: "Inspección bomba principal", cuadrilla: "Norte", estado: "in_progress", prioridad: "alta"}, {orden: "WO-102", titulo: "Calibración sensor presión", cuadrilla: "Sur", estado: "draft", prioridad: "media"}, {orden: "WO-103", titulo: "Reemplazo válvula de alivio", cuadrilla: "Centro", estado: "completed", prioridad: "alta"}, {orden: "WO-104", titulo: "Mantenimiento tablero eléctrico", cuadrilla: "Mantenimiento", estado: "in_progress", prioridad: "alta"}, {orden: "WO-105", titulo: "Revisión compresor auxiliar", cuadrilla: "Norte", estado: "draft", prioridad: "baja"}, {orden: "WO-106", titulo: "Prueba hidráulica línea B", cuadrilla: "Centro", estado: "completed", prioridad: "media"}], filterField: "estado", filterValue: $estado, selectTo: $ordenSel, selectField: "orden")',
+                'accionOrdenCard = Card("Orden seleccionada (clic en la tabla)", [Row([Badge("ID seleccionado", variant: "info"), Badge(text: $ordenSel, variant: "ok")]), Row([WorkOrdersGetOrder(order_id: $ordenSel), WorkOrdersAdvanceOrder(order_id: $ordenSel, input: "start")])])',
+                'tIncidencias = Tab("Incidencias y Primitivos", id: "incidencias", [badgesInc, tblInc, primCard])',
+                'badgesInc = Row([Badge("2 Críticas", variant: "err"), Badge("1 Alta", variant: "warn"), Badge("1 Resuelta", variant: "ok")])',
+                'tblInc = Table(title: "incidencias_demo", rows: [{id: "INC-201", titulo: "Fuga menor en colector", severidad: "critical", estado: "open"}, {id: "INC-202", titulo: "Vibración anómala turbina", severidad: "major", estado: "triaged"}, {id: "INC-203", titulo: "Alarma temperatura sala 2", severidad: "critical", estado: "in_progress"}, {id: "INC-204", titulo: "Reemplazo luminaria acceso", severidad: "minor", estado: "resolved"}], selectTo: $incSel, selectField: "id")',
+                'primCard = Card("Primitivos genéricos sobre el sustrato", [Row([btnFindInc, btnGetInc, btnDesc]), IssuesGetIssue(issue_id: $incSel)])',
+                'btnFindInc = Button("Listar incidencias (list)", @Run("list", {entity_type: "issues", limit: 10}))',
+                'btnGetInc = Button("Leer entidad (get)", @Run("get", {entity_type: "assets", id: 1}))',
+                'btnDesc = Button("Inspeccionar esquema (describe)", @Run("describe", {}))'
+              ].join("\n")
+            },
+            {
+              id: "live",
+              title: "2. Operación en Vivo (Órdenes e Incidencias)",
+              subtitle: "Consulta datos reales de xolu automáticamente al cargar y habilita creación/gestión en tiempo real.",
+              program: [
+                '$ordenViva = ""',
+                'root = Stack([hdr, tabs])',
+                'hdr = CardHeader("Operación en Vivo · Conectado a molu / xolu")',
+                'qOrders = WorkOrdersListOrders(limit: 50)',
+                'tabs = Tabs([tLive, tCreateOrder, tCreateIssue])',
+                'tLive = Tab("Datos en Vivo (xolu)", [kpis, chartEstado, tblLive, formDetalle])',
+                'kpis = Row([kTotal, kDraft, kProg, kDone])',
+                'kTotal = KPI("Total Órdenes Reales", Count(of: qOrders), "work_orders.ListOrders")',
+                'kDraft = KPI("En Borrador", Count(of: Filter(on: qOrders.state, where: "draft")), "estado draft")',
+                'kProg = KPI("En Progreso", Count(of: Filter(on: qOrders.state, where: "in_progress")), "estado in_progress")',
+                'kDone = KPI("Completadas", Count(of: Filter(on: qOrders.state, where: "completed")), "estado completed")',
+                'chartEstado = Chart("Distribución Real por Estado", labels: ["draft", "in_progress", "completed"], values: [Count(of: Filter(on: qOrders.state, where: "draft")), Count(of: Filter(on: qOrders.state, where: "in_progress")), Count(of: Filter(on: qOrders.state, where: "completed"))], kind: "bar")',
+                'tblLive = Table(title: "ordenes_reales", from: qOrders, selectTo: $ordenViva, selectField: "id")',
+                'formDetalle = Card("Inspeccionar orden seleccionada", [Row([Badge("Seleccionada", variant: "info"), Badge(text: $ordenViva, variant: "ok")]), WorkOrdersGetOrder(order_id: $ordenViva)])',
+                'tCreateOrder = Tab("Nueva Orden de Trabajo", [WorkOrdersCreateOrder()])',
+                'tCreateIssue = Tab("Nueva Incidencia", [IssuesCreateIssue()])'
+              ].join("\n")
+            },
+            {
+              id: "fsm",
+              title: "3. Guardas FSM y Rechazo (INVALID_TRANSITION)",
+              subtitle: "Demuestra el Eje 2: crea una orden real (o elegila de la tabla) y ejecutá transiciones y rechazos de guarda.",
+              program: [
+                '$fsmOrder = ""',
+                '$fsmMachine = "1"',
+                'root = Stack([hdr, badgeEje, flujoTabla, pasosCard, tblFsm, formCard])',
+                'hdr = CardHeader("Eje 2 · Control por Máquina de Estados (FSM)")',
+                'qOrders = WorkOrdersListOrders(limit: 10)',
+                'badgeEje = Row([Badge("Eje 2 · Guardas FSM", variant: "info"), Badge("Orden activa:", variant: "info"), Badge(text: $fsmOrder, variant: "ok")])',
+                'flujoTabla = Table(title: "transiciones_fsm", searchable: false, rows: [{paso: "1. Creación", origen: "—", destino: "draft", regla: "WorkOrdersCreateOrder"}, {paso: "2. Inicio", origen: "draft", destino: "in_progress", regla: "input: start"}, {paso: "3. Cierre sin firma", origen: "in_progress", destino: "RECHAZADO", regla: "INVALID_TRANSITION (falta technician_signature)"}, {paso: "4. Cierre con firma", origen: "in_progress", destino: "completed", regla: "payload.technician_signature obligatorio"}])',
+                'pasosCard = Card("Secuencia de demostración guiada (usa $fsmOrder creado o seleccionado)", [Row([btnCrear, btnStart, btnFailGuard, btnOkGuard, btnWalk])])',
+                'btnCrear = Button("1. Crear orden demo", @Run("work_orders.CreateOrder", {title: "Inspección válvula demo", assigned_to: "Carlos Pérez"}))',
+                'btnStart = Button("2. Iniciar (draft -> in_progress)", @Run("work_orders.AdvanceOrder", {order_id: "$fsmOrder", input: "start"}))',
+                'btnFailGuard = Button("3. Cerrar SIN firma (INVALID_TRANSITION)", @Run("work_orders.AdvanceOrder", {order_id: "$fsmOrder", input: "complete"}))',
+                'btnOkGuard = Button("4. Cerrar CON firma válida", @Run("work_orders.AdvanceOrder", {order_id: "$fsmOrder", input: "complete", payload: {technician_signature: "Carlos Pérez"}}))',
+                'btnWalk = Button("5. Ejecutar primitivo walk", @Run("walk", {machine_id: "$fsmMachine", input: "complete"}))',
+                'tblFsm = Table(title: "ordenes_fsm_reales", from: qOrders, selectTo: $fsmOrder, selectField: "id")',
+                'formCard = Card("Ejecución manual con ID editable", [WorkOrdersAdvanceOrder(order_id: $fsmOrder, input: "complete")])'
+              ].join("\n")
+            },
+            {
+              id: "rbac",
+              title: "4. Aislamiento por Rol y Tenant (NOT_OFFERED)",
+              subtitle: "Demuestra el Eje 1 (RPI) y la taxonomía tipada (§2.4) frente a errores de alcance, contrato y búsqueda.",
+              program: [
+                'root = Stack([hdr, badges, rolesTabla, pruebasCard])',
+                'hdr = CardHeader("Eje 1 · Superficie Filtrada por Rol/Tenant y Taxonomía §2.4")',
+                'badges = Row([Badge("Eje 1 · RPI Admit/Score", variant: "info"), Badge("6 Códigos Tipados sin colapsar", variant: "ok")])',
+                'rolesTabla = Table(title: "matriz_roles", searchable: false, rows: [{rol: "operator", alcance: "Lectura + ejecución operativa admitida", fuera_de_alcance: "NOT_OFFERED"}, {rol: "supervisor", alcance: "Catálogo completo de órdenes e incidencias", fuera_de_alcance: "NOT_OFFERED"}, {rol: "viewer", alcance: "Solo lectura (sin mutaciones)", fuera_de_alcance: "NOT_OFFERED"}])',
+                'pruebasCard = Card("Disparar cada código de taxonomía §2.4 en vivo", [Row([bOk, bNotOffered, bNotFound, bContract, bEmpty])])',
+                'bOk = Button("OK · describe", @Run("describe", {}))',
+                'bNotOffered = Button("NOT_OFFERED · herramienta restringida", @Run("restricted.AdminAudit", {}))',
+                'bNotFound = Button("NOT_FOUND · orden inexistente", @Run("work_orders.GetOrder", {order_id: "999999999"}))',
+                'bContract = Button("CONTRACT_VIOLATION · faltan obligatorios", @Run("work_orders.CreateOrder", {}))',
+                'bEmpty = Button("EMPTY · filtro sin coincidencias", @Run("work_orders.ListOrders", {state: "estado_inexistente"}))'
+              ].join("\n")
+            }
+          ];
+
+          function populatePresentationPresets() {
+            const sel = $("presetSelect");
+            if (!sel) return;
+            sel.innerHTML = "";
+            for (const p of PRESENTATION_PRESETS) {
+              const opt = document.createElement("option");
+              opt.value = p.id;
+              opt.textContent = p.title;
+              sel.appendChild(opt);
+            }
+          }
+
+          function loadPresentationPreset(presetId) {
+            const preset = PRESENTATION_PRESETS.find((p) => p.id === presetId) || PRESENTATION_PRESETS[0];
+            if (!preset) return;
+            const sel = $("presetSelect");
+            if (sel) sel.value = preset.id;
+            const desc = $("presetDesc");
+            if (desc) desc.textContent = preset.subtitle;
+            $("programInput").value = preset.program;
+            const banner = $("presentationRunBanner");
+            if (banner) banner.style.display = "none";
+            parseManualProgram();
+          }
+
+          function stepPresentationPreset(delta) {
+            const sel = $("presetSelect");
+            const curId = sel ? sel.value : PRESENTATION_PRESETS[0].id;
+            const idx = Math.max(0, PRESENTATION_PRESETS.findIndex((p) => p.id === curId));
+            const nextIdx = (idx + delta + PRESENTATION_PRESETS.length) % PRESENTATION_PRESETS.length;
+            loadPresentationPreset(PRESENTATION_PRESETS[nextIdx].id);
+          }
+
+          populatePresentationPresets();
+          $("presetSelect").onchange = () => loadPresentationPreset($("presetSelect").value);
+          $("loadPresetBtn").onclick = () => loadPresentationPreset($("presetSelect").value);
+          $("prevPresetBtn").onclick = () => stepPresentationPreset(-1);
+          $("nextPresetBtn").onclick = () => stepPresentationPreset(1);
 
           // Health first: it fills in the default tenant/roles the catalog request needs.
           refreshHealth().finally(loadCatalog);

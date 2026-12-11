@@ -301,3 +301,54 @@ b3 = Button("Fijar", action: @Set($mode, "live"))
 		t.Fatalf("expected b3 to inherit @Set from named arg action, got actions=%+v", b3.Actions)
 	}
 }
+
+func TestParse_NamedArgStateRefPreserved(t *testing.T) {
+	prog := `
+$estado = "TODAS"
+$tab = "resumen"
+$sel = ""
+root = Tabs([tab1, tbl], active: $tab)
+tab1 = Tab("Resumen", id: "resumen")
+tbl = Table(rows: [{id: "WO-1", estado: "draft"}], filterField: "estado", filterValue: $estado, selectTo: $sel)
+`
+	res := Parse(prog)
+	if len(res.Errors) != 0 || res.Root == nil || len(res.Root.Children) != 2 {
+		t.Fatalf("unexpected parse result: root=%+v errs=%v", res.Root, res.Errors)
+	}
+	if res.Root.Props["active"] != "resumen" {
+		t.Fatalf("expected root active prop=resumen, got %#v", res.Root.Props["active"])
+	}
+	if res.Root.State["active"] != "$tab" {
+		t.Fatalf("expected root state[active]=$tab, got %#v", res.Root.State)
+	}
+	tbl := res.Root.Children[1]
+	if tbl.Props["filterValue"] != "TODAS" {
+		t.Fatalf("expected tbl filterValue=TODAS, got %#v", tbl.Props["filterValue"])
+	}
+	if tbl.State["filterValue"] != "$estado" || tbl.State["selectTo"] != "$sel" {
+		t.Fatalf("expected tbl state refs for filterValue and selectTo, got %#v", tbl.State)
+	}
+}
+
+func TestParse_TabsAndBadgeProgram(t *testing.T) {
+	prog := `
+$tab = "resumen"
+root = Tabs([t1, t2], active: $tab)
+t1 = Tab("Resumen", id: "resumen", [Badge("OK", variant: "ok"), Divider()])
+t2 = Tab("Detalle", id: "detalle", [Card("Info", [])])
+`
+	res := Parse(prog)
+	if len(res.Errors) != 0 || res.Root == nil {
+		t.Fatalf("expected clean parse for Tabs/Tab/Badge/Divider, got root=%+v errs=%v", res.Root, res.Errors)
+	}
+	if res.Root.Type != "Tabs" || len(res.Root.Children) != 2 || res.Root.State["active"] != "$tab" {
+		t.Fatalf("unexpected Tabs root: %+v", res.Root)
+	}
+	t1 := res.Root.Children[0]
+	if t1.Type != "Tab" || t1.Props["id"] != "resumen" || len(t1.Children) != 2 {
+		t.Fatalf("unexpected first Tab: %+v", t1)
+	}
+	if t1.Children[0].Type != "Badge" || t1.Children[1].Type != "Divider" {
+		t.Fatalf("expected Badge and Divider children inside Tab, got %+v", t1.Children)
+	}
+}
