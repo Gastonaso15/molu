@@ -1,0 +1,22 @@
+sequenceDiagram
+    autonumber
+    participant Agent as Agente MCP
+    participant Molu as molu (MCP + ExecutionBridge)
+    participant Pub as publisher-orders (:8092)
+    participant Xolu as xolu (OQL)
+
+    Agent->>Molu: tools/call work_orders.ListLowStock {warehouse_id, consumable_id, limit}
+    Molu->>Molu: RPI Offer + ValidateDomainInput + EnvSecretResolver
+    Molu->>Pub: POST /api/v1/orders/stock/low (Bearer token + X-Request-ID)
+
+    Pub->>Xolu: POST /api/v1/oql/query (consumable, warehouse, units)
+    alt Entidades inexistentes (XOLU-QL004)
+        Xolu-->>Pub: 400 XOLU-QL004
+        Pub-->>Molu: 200 OK {alerts: [], total: 0}
+        Molu-->>Agent: Sin alertas de stock
+    else Consulta exitosa
+        Xolu-->>Pub: 200 OK {inventario completo}
+        Pub->>Pub: Comparar quantity <= stock_min por (consumable, warehouse) y ordenar por shortfall desc
+        Pub-->>Molu: 200 OK {alerts[], total, truncated}
+        Molu-->>Agent: Alertas de stock bajo ordenadas por faltante
+    end

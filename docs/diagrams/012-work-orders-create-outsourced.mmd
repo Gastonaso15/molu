@@ -1,0 +1,24 @@
+sequenceDiagram
+    autonumber
+    participant Agent as Agente MCP
+    participant Molu as molu (MCP + ExecutionBridge)
+    participant Pub as publisher-orders (:8092)
+    participant Xolu as xolu (REST)
+
+    Agent->>Molu: tools/call work_orders.CreateOutsourced {name, responsible_user_id, signature, ...}
+    Molu->>Molu: RPI Offer + ValidateDomainInput + EnvSecretResolver
+    Molu->>Pub: POST /api/v1/orders/outsourced/create (Bearer token + X-Request-ID)
+
+    opt Se indica responsible_user_id
+        Pub->>Xolu: GET /api/v1/users/{responsible_user_id}
+        Xolu-->>Pub: Validar usuario existente y activo
+    end
+    alt Datos o usuario inválidos
+        Pub-->>Molu: 400 ValidationError
+        Molu-->>Agent: Error de validación
+    else Válido
+        Pub->>Xolu: POST /api/v1/outsourced {name, description, signature, ...}
+        Xolu-->>Pub: 201 Created {id}
+        Pub-->>Molu: 200 OK {Outsourced, has_signature}
+        Molu-->>Agent: Proveedor tercerizado creado
+    end

@@ -1,0 +1,25 @@
+sequenceDiagram
+    autonumber
+    participant Agent as Agente MCP
+    participant Molu as molu (MCP + ExecutionBridge)
+    participant Pub as publisher-orders (:8092)
+    participant Xolu as xolu (REST)
+
+    Agent->>Molu: tools/call work_orders.CreateTemplate {name, workflow_states, blocks, header_items, ...}
+    Molu->>Molu: RPI Offer + ValidateDomainInput + EnvSecretResolver
+    Molu->>Pub: POST /api/v1/orders/templates/create (Bearer token + X-Request-ID)
+
+    Pub->>Pub: Validar estados, cabecera, grafo acíclico de bloques (<=25 registros/Commit), reglas y numeración
+    opt Referencia a asset_type_id, consumibles o acciones
+        Pub->>Xolu: GET /api/v1/{asset_types|consumable|wo_actions}/{id}
+        Xolu-->>Pub: Validar existencia y resolver nombres
+    end
+    alt Error de validación en contrato/referencias
+        Pub-->>Molu: 400 ValidationError (fields[])
+        Molu-->>Agent: Error de validación de plantilla
+    else Estructura válida (version=1, latest=true, enabled=true)
+        Pub->>Xolu: POST /api/v1/work_order_templates {doc}
+        Xolu-->>Pub: 201 Created {id}
+        Pub-->>Molu: 200 OK {Template}
+        Molu-->>Agent: Plantilla v1 creada
+    end

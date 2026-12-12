@@ -1,0 +1,35 @@
+sequenceDiagram
+    autonumber
+    participant Agent as Agente MCP
+    participant Molu as molu (MCP + ExecutionBridge)
+    participant Pub as publisher-orders (:8092)
+    participant Xolu as xolu (REST)
+
+    Agent->>Molu: tools/call work_orders.ConfirmExecutionHeader {order_id, user_id, header_values}
+    Molu->>Molu: RPI Offer + ValidateDomainInput + EnvSecretResolver
+    Molu->>Pub: POST /api/v1/orders/execution/confirm-header (Bearer token + X-Request-ID)
+
+    Pub->>Xolu: GET /api/v1/work_orders/{order_id} + plantilla + bloques
+    alt Orden inexistente o modelo sin ejecución por bloques
+        Pub-->>Molu: 404 (NOT_FOUND) o 409 (unsupported_execution_model)
+        Molu-->>Agent: isError: true
+    else Orden cerrada, sin reclamar, usuario no responsable o ya confirmada
+        Pub-->>Molu: 409 XOLU-INVALID_TRANSITION (final_state / awaiting_claim / not_responsible / header_already_confirmed)
+        Molu-->>Agent: isError: true (INVALID_TRANSITION)
+    else Validar ítems upon_executing (booleanos obligatorios explícitos)
+        alt Falta campo obligatorio o tipo inválido
+            Pub-->>Molu: 400 ValidationError (header_values.*)
+            Molu-->>Agent: Error de validación de cabecera
+        else Cabecera válida
+            Pub->>Xolu: PATCH /api/v1/work_orders/{order_id} {header_values, execution_header_completed_at, _version}
+            alt Conflicto _version (409)
+                Xolu-->>Pub: 409 Conflict
+                Pub-->>Molu: 409 XOLU-INVALID_TRANSITION (stale_state)
+                Molu-->>Agent: isError: true (INVALID_TRANSITION)
+            else Cabecera congelada
+                Xolu-->>Pub: 200 OK
+                Pub-->>Molu: 200 OK {Order, confirmed_at}
+                Molu-->>Agent: Cabecera de ejecución confirmada
+            end
+        end
+    end

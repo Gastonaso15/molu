@@ -1,0 +1,23 @@
+sequenceDiagram
+    autonumber
+    participant Agent as Agente MCP
+    participant Molu as molu (MCP + ExecutionBridge)
+    participant Pub as publisher-orders (:8092)
+    participant Xolu as xolu (REST + OQL)
+
+    Agent->>Molu: tools/call work_orders.GetWarehouse {warehouse_id}
+    Molu->>Molu: RPI Offer + ValidateDomainInput + EnvSecretResolver
+    Molu->>Pub: POST /api/v1/orders/warehouses/get (Bearer token + X-Request-ID)
+
+    Pub->>Xolu: GET /api/v1/warehouse/{warehouse_id}
+    alt Almacén no existe
+        Xolu-->>Pub: 404 Not Found
+        Pub-->>Molu: 404 Not Found
+        Molu-->>Agent: isError: true (XOLU-MOLU-FRONT-NOT_FOUND)
+    else Almacén encontrado
+        Xolu-->>Pub: 200 OK {warehouse doc}
+        Pub->>Xolu: Leer responsable (/users), consumibles y unidades
+        Xolu-->>Pub: Saldos actuales por consumible
+        Pub-->>Molu: 200 OK {WarehouseDetail + Stock[]}
+        Molu-->>Agent: Detalle de almacén y existencias
+    end

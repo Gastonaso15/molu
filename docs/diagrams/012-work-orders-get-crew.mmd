@@ -1,0 +1,23 @@
+sequenceDiagram
+    autonumber
+    participant Agent as Agente MCP
+    participant Molu as molu (MCP + ExecutionBridge)
+    participant Pub as publisher-orders (:8092)
+    participant Xolu as xolu (REST)
+
+    Agent->>Molu: tools/call work_orders.GetCrew {crew_id}
+    Molu->>Molu: RPI Offer + ValidateDomainInput + EnvSecretResolver
+    Molu->>Pub: POST /api/v1/orders/crews/get (Bearer token + X-Request-ID)
+
+    Pub->>Xolu: GET /api/v1/crews/{crew_id}
+    alt Cuadrilla no existe
+        Xolu-->>Pub: 404 Not Found
+        Pub-->>Molu: 404 Not Found
+        Molu-->>Agent: isError: true (XOLU-MOLU-FRONT-NOT_FOUND)
+    else Cuadrilla encontrada
+        Xolu-->>Pub: 200 OK {crew doc}
+        Pub->>Xolu: GET /api/v1/users/{id} (resolver nombres de responsable y miembros)
+        Xolu-->>Pub: Nombres de usuarios
+        Pub-->>Molu: 200 OK {Crew}
+        Molu-->>Agent: Detalle de cuadrilla
+    end

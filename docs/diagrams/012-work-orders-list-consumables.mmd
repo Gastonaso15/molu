@@ -1,0 +1,22 @@
+sequenceDiagram
+    autonumber
+    participant Agent as Agente MCP
+    participant Molu as molu (MCP + ExecutionBridge)
+    participant Pub as publisher-orders (:8092)
+    participant Xolu as xolu (OQL)
+
+    Agent->>Molu: tools/call work_orders.ListConsumables {name, enabled, consumable_type_id, low_stock, limit}
+    Molu->>Molu: RPI Offer + ValidateDomainInput + EnvSecretResolver
+    Molu->>Pub: POST /api/v1/orders/consumables/list (Bearer token + X-Request-ID)
+
+    Pub->>Xolu: POST /api/v1/oql/query (consumable, warehouse, consumable_types, units)
+    alt Entidad consumable inexistente (XOLU-QL004)
+        Xolu-->>Pub: 400 XOLU-QL004
+        Pub-->>Molu: 200 OK {consumables: [], total: 0}
+        Molu-->>Agent: Lista vacía de consumibles
+    else Consulta exitosa
+        Xolu-->>Pub: 200 OK {catálogos y stock}
+        Pub->>Pub: Calcular total_stock, bandera low_stock y aplicar filtros AND
+        Pub-->>Molu: 200 OK {consumables[], total, truncated}
+        Molu-->>Agent: Lista de consumibles con stock agregado
+    end

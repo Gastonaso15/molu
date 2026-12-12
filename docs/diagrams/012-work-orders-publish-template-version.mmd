@@ -1,0 +1,32 @@
+sequenceDiagram
+    autonumber
+    participant Agent as Agente MCP
+    participant Molu as molu (MCP + ExecutionBridge)
+    participant Pub as publisher-orders (:8092)
+    participant Xolu as xolu (REST + Commit)
+
+    Agent->>Molu: tools/call work_orders.PublishTemplateVersion {previous_template_id, ...}
+    Molu->>Molu: RPI Offer + ValidateDomainInput + EnvSecretResolver
+    Molu->>Pub: POST /api/v1/orders/templates/publish-version (Bearer token + X-Request-ID)
+
+    Pub->>Xolu: GET /api/v1/work_order_templates/{previous_template_id}
+    alt Plantilla previa no existe
+        Xolu-->>Pub: 404 Not Found
+        Pub-->>Molu: 404 Not Found
+        Molu-->>Agent: isError: true (XOLU-MOLU-FRONT-NOT_FOUND)
+    else No es la versión latest
+        Pub-->>Molu: 409 XOLU-INVALID_TRANSITION (rule: not_latest)
+        Molu-->>Agent: isError: true (INVALID_TRANSITION)
+    else Versión previa vigente
+        Pub->>Pub: Validar nueva estructura (version+1, latest=true) y generar nuevo ID libre
+        Pub->>Xolu: POST /api/v1/commit (Update prev latest=false con _version + Append nueva versión)
+        alt Conflicto _version (409)
+            Xolu-->>Pub: 409 Conflict
+            Pub-->>Molu: 409 XOLU-INVALID_TRANSITION (rule: stale_state)
+            Molu-->>Agent: isError: true (INVALID_TRANSITION)
+        else Commit atómico exitoso
+            Xolu-->>Pub: 200 OK
+            Pub-->>Molu: 200 OK {Template version+1}
+            Molu-->>Agent: Nueva versión publicada atómicamente
+        end
+    end

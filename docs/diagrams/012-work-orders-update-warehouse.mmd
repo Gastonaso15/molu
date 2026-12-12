@@ -1,0 +1,35 @@
+sequenceDiagram
+    autonumber
+    participant Agent as Agente MCP
+    participant Molu as molu (MCP + ExecutionBridge)
+    participant Pub as publisher-orders (:8092)
+    participant Xolu as xolu (REST + OQL)
+
+    Agent->>Molu: tools/call work_orders.UpdateWarehouse {warehouse_id, name, location, enabled, ...}
+    Molu->>Molu: RPI Offer + ValidateDomainInput + EnvSecretResolver
+    Molu->>Pub: POST /api/v1/orders/warehouses/update (Bearer token + X-Request-ID)
+
+    opt enabled == false (deshabilitar almacén)
+        Pub->>Pub: Adquirir movementMu para evitar carrera con movimientos
+    end
+    Pub->>Xolu: GET /api/v1/warehouse/{warehouse_id}
+    alt Almacén no existe
+        Xolu-->>Pub: 404 Not Found
+        Pub-->>Molu: 404 Not Found
+        Molu-->>Agent: isError: true (XOLU-MOLU-FRONT-NOT_FOUND)
+    else Almacén tiene stock > 0 al intentar deshabilitar
+        Pub->>Xolu: Calcular existencias del almacén
+        Pub-->>Molu: 409 XOLU-INVALID_TRANSITION (rule: warehouse_has_stock)
+        Molu-->>Agent: isError: true (INVALID_TRANSITION)
+    else Válido para actualizar
+        Pub->>Xolu: PATCH /api/v1/warehouse/{warehouse_id} {campos parciales, _version}
+        alt Conflicto _version (409)
+            Xolu-->>Pub: 409 Conflict
+            Pub-->>Molu: 409 XOLU-INVALID_TRANSITION (rule: stale_state)
+            Molu-->>Agent: isError: true (INVALID_TRANSITION)
+        else Actualización exitosa
+            Xolu-->>Pub: 200 OK
+            Pub-->>Molu: 200 OK {Warehouse}
+            Molu-->>Agent: Almacén actualizado
+        end
+    end

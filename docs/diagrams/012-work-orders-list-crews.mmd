@@ -1,0 +1,22 @@
+sequenceDiagram
+    autonumber
+    participant Agent as Agente MCP
+    participant Molu as molu (MCP + ExecutionBridge)
+    participant Pub as publisher-orders (:8092)
+    participant Xolu as xolu (OQL)
+
+    Agent->>Molu: tools/call work_orders.ListCrews {name, responsible_user_id, member_user_id, limit}
+    Molu->>Molu: RPI Offer + ValidateDomainInput + EnvSecretResolver
+    Molu->>Pub: POST /api/v1/orders/crews/list (Bearer token + X-Request-ID)
+
+    Pub->>Xolu: POST /api/v1/oql/query (SELECT * FROM crews)
+    alt Entidad crews inexistente (XOLU-QL004)
+        Xolu-->>Pub: 400 XOLU-QL004
+        Pub-->>Molu: 200 OK {crews: [], total: 0}
+        Molu-->>Agent: Lista vacía de cuadrillas
+    else Consulta exitosa
+        Xolu-->>Pub: 200 OK {rows[]}
+        Pub->>Pub: Filtrar por nombre/responsable/miembro y ordenar por nombre
+        Pub-->>Molu: 200 OK {crews[], total, truncated}
+        Molu-->>Agent: Lista de cuadrillas
+    end

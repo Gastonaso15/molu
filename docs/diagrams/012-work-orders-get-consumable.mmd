@@ -1,0 +1,23 @@
+sequenceDiagram
+    autonumber
+    participant Agent as Agente MCP
+    participant Molu as molu (MCP + ExecutionBridge)
+    participant Pub as publisher-orders (:8092)
+    participant Xolu as xolu (REST + OQL)
+
+    Agent->>Molu: tools/call work_orders.GetConsumable {consumable_id}
+    Molu->>Molu: RPI Offer + ValidateDomainInput + EnvSecretResolver
+    Molu->>Pub: POST /api/v1/orders/consumables/get (Bearer token + X-Request-ID)
+
+    Pub->>Xolu: GET /api/v1/consumable/{consumable_id}
+    alt Consumible no existe
+        Xolu-->>Pub: 404 Not Found
+        Pub-->>Molu: 404 Not Found
+        Molu-->>Agent: isError: true (XOLU-MOLU-FRONT-NOT_FOUND)
+    else Consumible encontrado
+        Xolu-->>Pub: 200 OK {consumable doc}
+        Pub->>Xolu: Cargar almacenes, tipos y unidades para desglose
+        Xolu-->>Pub: Saldos por almacén fijo y móvil
+        Pub-->>Molu: 200 OK {ConsumableDetail + Stock[]}
+        Molu-->>Agent: Detalle de consumible y stock por almacén
+    end

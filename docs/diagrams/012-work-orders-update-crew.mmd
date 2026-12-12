@@ -1,0 +1,32 @@
+sequenceDiagram
+    autonumber
+    participant Agent as Agente MCP
+    participant Molu as molu (MCP + ExecutionBridge)
+    participant Pub as publisher-orders (:8092)
+    participant Xolu as xolu (REST)
+
+    Agent->>Molu: tools/call work_orders.UpdateCrew {crew_id, name, responsible_user_id, member_user_ids}
+    Molu->>Molu: RPI Offer + ValidateDomainInput + EnvSecretResolver
+    Molu->>Pub: POST /api/v1/orders/crews/update (Bearer token + X-Request-ID)
+
+    Pub->>Xolu: GET /api/v1/crews/{crew_id}
+    alt Cuadrilla no existe
+        Xolu-->>Pub: 404 Not Found
+        Pub-->>Molu: 404 Not Found
+        Molu-->>Agent: isError: true (XOLU-MOLU-FRONT-NOT_FOUND)
+    else Cuadrilla encontrada
+        opt Cambia responsable o miembros
+            Pub->>Xolu: GET /api/v1/users/{id} (validar usuarios activos)
+            Xolu-->>Pub: Estado y nombres de usuarios
+        end
+        Pub->>Xolu: PATCH /api/v1/crews/{crew_id} {campos parciales, _version}
+        alt Conflicto _version (409)
+            Xolu-->>Pub: 409 Conflict
+            Pub-->>Molu: 409 XOLU-INVALID_TRANSITION (rule: stale_state)
+            Molu-->>Agent: isError: true (INVALID_TRANSITION)
+        else Actualización exitosa
+            Xolu-->>Pub: 200 OK
+            Pub-->>Molu: 200 OK {Crew}
+            Molu-->>Agent: Cuadrilla actualizada
+        end
+    end

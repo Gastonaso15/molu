@@ -1,0 +1,32 @@
+sequenceDiagram
+    autonumber
+    participant Agent as Agente MCP
+    participant Molu as molu (MCP + ExecutionBridge)
+    participant Pub as publisher-orders (:8092)
+    participant Xolu as xolu (OQL / REST)
+
+    Agent->>Molu: tools/call work_orders.ListOrders {state, template_id, backlog, asset_id, limit}
+    Molu->>Molu: RPI Offer + ValidateDomainInput + EnvSecretResolver
+    Molu->>Pub: POST /api/v1/orders/list (Bearer token + X-Request-ID)
+
+    Pub->>Pub: Validar limit (1..200), responsible_type, assignment_type y fechas
+    alt Parámetros inválidos
+        Pub-->>Molu: 400 ValidationError (fields[])
+        Molu-->>Agent: isError: true (XOLU-MOLU-FRONT-CONTRACT_VIOLATION)
+    else Consulta OQL sobre work_orders
+        Pub->>Xolu: POST /api/v1/oql/query (filtros AND, scan 500 si hay asset_id)
+        alt Entidad work_orders aún no existe (XOLU-QL004)
+            Xolu-->>Pub: 400 XOLU-QL004
+            Pub-->>Molu: 200 OK {orders: [], total: 0}
+            Molu-->>Agent: Lista vacía de órdenes
+        else Consulta exitosa
+            Xolu-->>Pub: 200 OK {rows[]}
+            Pub->>Pub: Filtrar asset_id en memoria, calcular awaiting_claim y truncated
+            Pub-->>Molu: 200 OK {orders[], total, truncated}
+            Molu-->>Agent: Resumen de órdenes (más recientes primero)
+        else xolu inalcanzable / 5xx
+            Xolu-->>Pub: 5xx / error de red
+            Pub-->>Molu: 503 XOLU-MOLU-FRONT-SUBSTRATE_UNAVAILABLE
+            Molu-->>Agent: isError: true (SUBSTRATE_UNAVAILABLE)
+        end
+    end

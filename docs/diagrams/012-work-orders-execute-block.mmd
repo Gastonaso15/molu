@@ -1,0 +1,33 @@
+sequenceDiagram
+    autonumber
+    participant Agent as Agente MCP
+    participant Molu as molu (MCP + ExecutionBridge)
+    participant Pub as publisher-orders (:8092)
+    participant Xolu as xolu (REST + Commit + FSM v2)
+
+    Agent->>Molu: tools/call work_orders.ExecuteBlock {order_id, block, intent, user_id, values}
+    Molu->>Molu: RPI Offer + ValidateDomainInput + EnvSecretResolver
+    Molu->>Pub: POST /api/v1/orders/execution/block (Bearer token + X-Request-ID)
+
+    Pub->>Xolu: Cargar orden, plantilla y work_order_blocks
+    Pub->>Pub: Verificar responsable, cabecera confirmada, predecesor y estado del bloque
+    alt Precondición incumplida
+        Pub-->>Molu: 409 XOLU-INVALID_TRANSITION (not_responsible / header_not_confirmed / predecessor_pending / invalid_block_state)
+        Molu-->>Agent: isError: true (INVALID_TRANSITION)
+    else intent == save (solo guardar respuestas parciales)
+        Pub->>Xolu: PATCH /api/v1/work_order_blocks/{block_id} {values, _version}
+        Xolu-->>Pub: 200 OK (o 409 stale_state)
+        Pub-->>Molu: 200 OK {Block, previous, Order}
+        Molu-->>Agent: Respuestas de bloque guardadas
+    else intent == start o complete
+        Pub->>Xolu: POST /api/v1/commit (PATCH block con _version + fsm_walk máquina del bloque)
+        alt Conflicto _version / guarda rechazada
+            Xolu-->>Pub: 409 Conflict
+            Pub-->>Molu: 409 XOLU-INVALID_TRANSITION (stale_state / xolu_code)
+            Molu-->>Agent: isError: true (INVALID_TRANSITION)
+        else Commit atómico exitoso
+            Xolu-->>Pub: 200 OK
+            Pub-->>Molu: 200 OK {Block, previous, Order}
+            Molu-->>Agent: Bloque iniciado o completado
+        end
+    end

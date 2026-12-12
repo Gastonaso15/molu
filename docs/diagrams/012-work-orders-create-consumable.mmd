@@ -1,0 +1,22 @@
+sequenceDiagram
+    autonumber
+    participant Agent as Agente MCP
+    participant Molu as molu (MCP + ExecutionBridge)
+    participant Pub as publisher-orders (:8092)
+    participant Xolu as xolu (REST)
+
+    Agent->>Molu: tools/call work_orders.CreateConsumable {name, unit_id, consumable_type_id, stock_min, enabled}
+    Molu->>Molu: RPI Offer + ValidateDomainInput + EnvSecretResolver
+    Molu->>Pub: POST /api/v1/orders/consumables/create (Bearer token + X-Request-ID)
+
+    Pub->>Pub: Validar name, unit_id y stock_min >= 0
+    Pub->>Xolu: GET /api/v1/units/{unit_id} (y /consumable_types/{id} opcional)
+    alt Unidad o tipo inexistente
+        Pub-->>Molu: 400 ValidationError (unit_id / consumable_type_id)
+        Molu-->>Agent: Error de validación
+    else Referencias válidas
+        Pub->>Xolu: POST /api/v1/consumable {name, consumable_unit, stock_min, stock_by_warehouse: {}}
+        Xolu-->>Pub: 201 Created {id}
+        Pub-->>Molu: 200 OK {Consumable}
+        Molu-->>Agent: Consumible creado (stock inicial 0)
+    end

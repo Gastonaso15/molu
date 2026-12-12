@@ -1,0 +1,25 @@
+sequenceDiagram
+    autonumber
+    participant Agent as Agente MCP
+    participant Molu as molu (MCP + ExecutionBridge)
+    participant Pub as publisher-orders (:8092)
+    participant Xolu as xolu (REST)
+
+    Agent->>Molu: tools/call work_orders.GetTemplate {template_id}
+    Molu->>Molu: RPI Offer + ValidateDomainInput + EnvSecretResolver
+    Molu->>Pub: POST /api/v1/orders/template (Bearer token + X-Request-ID)
+
+    Pub->>Xolu: GET /api/v1/work_order_templates/{template_id}
+    alt Plantilla no existe
+        Xolu-->>Pub: 404 Not Found
+        Pub-->>Molu: 404 Not Found
+        Molu-->>Agent: isError: true (XOLU-MOLU-FRONT-NOT_FOUND)
+    else Plantilla encontrada
+        Xolu-->>Pub: 200 OK {documento plantilla}
+        opt Tiene consumibles o acciones configuradas
+            Pub->>Xolu: GET /api/v1/consumable/{id} y /api/v1/wo_actions/{id}
+            Xolu-->>Pub: Nombres de referencia (tolerante si falta algún registro)
+        end
+        Pub-->>Molu: 200 OK {Template completo}
+        Molu-->>Agent: Detalle completo de plantilla
+    end

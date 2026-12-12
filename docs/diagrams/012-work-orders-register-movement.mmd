@@ -1,0 +1,33 @@
+sequenceDiagram
+    autonumber
+    participant Agent as Agente MCP
+    participant Molu as molu (MCP + ExecutionBridge)
+    participant Pub as publisher-orders (:8092)
+    participant Xolu as xolu (REST + OQL + Commit)
+
+    Agent->>Molu: tools/call work_orders.RegisterMovement {type, consumable_id, user_id, quantity, reason, request_id}
+    Molu->>Molu: RPI Offer + ValidateDomainInput + EnvSecretResolver
+    Molu->>Pub: POST /api/v1/orders/movements/register (Bearer token + X-Request-ID)
+
+    Pub->>Pub: Validar tipo (entry/exit/transfer/adjust), precisión centesimal y request_id (32 hex)
+    Pub->>Pub: Adquirir movementMu y calcular sha256 fingerprint
+    Pub->>Xolu: Consultar recibo de idempotencia movement_request
+    alt request_id repetido con mismo payload
+        Xolu-->>Pub: Recibo existente coincide
+        Pub-->>Molu: 200 OK {MovementResult, already_processed: true}
+        Molu-->>Agent: Movimiento idempotente (sin doble escritura)
+    else request_id reutilizado con distinto payload
+        Pub-->>Molu: 409 XOLU-INVALID_TRANSITION (rule: request_reused)
+        Molu-->>Agent: isError: true (INVALID_TRANSITION)
+    else Movimiento nuevo
+        Pub->>Xolu: Leer consumable (enabled, _version) y validar almacenes/stock suficiente
+        alt Consumible deshabilitado o saldo insuficiente
+            Pub-->>Molu: 409 XOLU-INVALID_TRANSITION (consumable_disabled / insufficient_stock)
+            Molu-->>Agent: isError: true (INVALID_TRANSITION)
+        else Commit atómico
+            Pub->>Xolu: POST /api/v1/commit (Update stock_by_warehouse con _version + Append movement + Append movement_request)
+            Xolu-->>Pub: 200 OK (o 409 stale_state)
+            Pub-->>Molu: 200 OK {MovementResult}
+            Molu-->>Agent: Movimiento registrado atómicamente
+        end
+    end

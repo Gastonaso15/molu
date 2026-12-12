@@ -48,7 +48,7 @@ Bienvenido al repositorio **Molu**. Este proyecto desarrolla la interfaz de agen
 
 ## Metodología: Spec-Driven Development (SDD)
 
-Este proyecto implementa el flujo **SDD** (Spec-Driven Development) documentado en los apuntes del curso:
+Este proyecto implementa el flujo **SDD** (Spec-Driven Development):
 
 ### Flujo de Fases
 ```
@@ -56,7 +56,7 @@ Constitución → Spec (spec.md) → Clarificación → Plan (plan.md) → Tarea
 ```
 
 ### Reglas para Agentes
-- **Consulta la constitución**: Lee siempre [`docs/constitution.md`](file:///home/gaston/Documentos/vscode/molu/docs/constitution.md) antes de proponer diseño o escribir código.
+- **Consulta la constitución**: Lee siempre [`docs/constitution.md`](./molu/docs/constitution.md) antes de proponer diseño o escribir código.
 - **La Spec manda**: Ningún archivo en `cmd/` o `pkg/` se modifica sin una spec activa en `specs/NNN-<nombre>/`.
 - **Persistencia obligatoria en disco**: Al crear o modificar una spec, plan o tareas (`spec.md`, `plan.md`, `tasks.md`), el agente DEBE guardarlo directamente en disco en su respectiva carpeta `specs/NNN-<nombre>/`, creando la carpeta si no existe. Nunca pedir al usuario que lo copie/pegue manualmente ni dejarlo como mero texto en el chat.
 - **Desarrollo TDD por tareas**:
@@ -66,7 +66,7 @@ Constitución → Spec (spec.md) → Clarificación → Plan (plan.md) → Tarea
   - Escribe el código mínimo en Go para que pasen (verde con `go test -v -race ./...`).
   - Marca la tarea con `[x]` en `tasks.md` indicando los RF cubiertos.
   - **PÁRATE**. No avances a la siguiente tarea sin confirmación expresa del usuario.
-- **Memoria del proyecto (obligatoria)**: Al terminar **cada tarea o sesión de trabajo**, y siempre antes de cerrar o dar por concluida la sesión, el agente DEBE actualizar [`MEMORY.md`](file:///home/gaston/Documentos/vscode/molu/MEMORY.md) para mantenerlo al día. Nunca se deja para después ni se espera a que el usuario lo pida.
+- **Memoria del proyecto (obligatoria)**: Al terminar **cada tarea o sesión de trabajo**, y siempre antes de cerrar o dar por concluida la sesión, el agente DEBE actualizar [`MEMORY.md`](./molu/MEMORY.md) para mantenerlo al día. Nunca se deja para después ni se espera a que el usuario lo pida.
   - Refleja el estado real: estado de la spec y de los entregables, archivos creados o modificados (con su descripción y los RF que cubren), decisiones nuevas (ADR) y los pendientes con el siguiente paso.
   - Si la sesión produjo commits, revísalos con `git log` y asegúrate de que queden reflejados.
   - Edita las secciones existentes en lugar de duplicarlas, y no afirmes como completado lo que no lo está.

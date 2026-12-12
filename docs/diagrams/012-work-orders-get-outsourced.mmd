@@ -1,0 +1,25 @@
+sequenceDiagram
+    autonumber
+    participant Agent as Agente MCP
+    participant Molu as molu (MCP + ExecutionBridge)
+    participant Pub as publisher-orders (:8092)
+    participant Xolu as xolu (REST)
+
+    Agent->>Molu: tools/call work_orders.GetOutsourced {outsourced_id}
+    Molu->>Molu: RPI Offer + ValidateDomainInput + EnvSecretResolver
+    Molu->>Pub: POST /api/v1/orders/outsourced/get (Bearer token + X-Request-ID)
+
+    Pub->>Xolu: GET /api/v1/outsourced/{outsourced_id}
+    alt Tercerizado no existe
+        Xolu-->>Pub: 404 Not Found
+        Pub-->>Molu: 404 Not Found
+        Molu-->>Agent: isError: true (XOLU-MOLU-FRONT-NOT_FOUND)
+    else Encontrado
+        Xolu-->>Pub: 200 OK {outsourced doc}
+        opt Tiene responsible_user_id
+            Pub->>Xolu: GET /api/v1/users/{responsible_user_id}
+            Xolu-->>Pub: Nombre de cuenta representante
+        end
+        Pub-->>Molu: 200 OK {Outsourced, has_signature}
+        Molu-->>Agent: Detalle de proveedor tercerizado
+    end

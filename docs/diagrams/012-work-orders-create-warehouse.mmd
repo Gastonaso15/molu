@@ -1,0 +1,22 @@
+sequenceDiagram
+    autonumber
+    participant Agent as Agente MCP
+    participant Molu as molu (MCP + ExecutionBridge)
+    participant Pub as publisher-orders (:8092)
+    participant Xolu as xolu (REST)
+
+    Agent->>Molu: tools/call work_orders.CreateWarehouse {name, location, responsible_user_id, enabled}
+    Molu->>Molu: RPI Offer + ValidateDomainInput + EnvSecretResolver
+    Molu->>Pub: POST /api/v1/orders/warehouses/create (Bearer token + X-Request-ID)
+
+    Pub->>Pub: Validar nombre y coordenadas GPS "lat,lng"
+    Pub->>Xolu: GET /api/v1/users/{responsible_user_id}
+    alt Coordenadas inválidas o usuario inactivo/inexistente
+        Pub-->>Molu: 400 ValidationError
+        Molu-->>Agent: Error de validación
+    else Válido
+        Pub->>Xolu: POST /api/v1/warehouse {name, location, responsible_user_id, enabled}
+        Xolu-->>Pub: 201 Created {id}
+        Pub-->>Molu: 200 OK {Warehouse}
+        Molu-->>Agent: Almacén fijo creado
+    end

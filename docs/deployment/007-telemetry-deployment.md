@@ -56,9 +56,11 @@ El despliegue debe seguir este orden para garantizar disponibilidad:
 
 | Puerto | Servicio | Variable | Default |
 |--------|----------|----------|---------|
-| MCP | Transporte MCP (stdio/HTTP) | `MOLU_FRONT_PORT` | 8080 |
-| Telemetry | Métricas + Health | `MOLU_FRONT_TELEMETRY_PORT` | 9090 |
-| xolu | Conexión a sustrato | `MOLU_FRONT_XOLU_URL` | — |
+| MCP | Transporte MCP (`stdio` / `streamable-http`) | `MOLU_FRONT_HTTP_ADDR` | `:8090` |
+| Telemetry | Métricas + Health | `MOLU_FRONT_TELEMETRY_PORT` | `9090` |
+| xolu | Conexión a sustrato | `MOLU_FRONT_XOLU_URL` | *(obligatoria)* |
+
+> **Nota**: Para la guía actualizada de los 4 procesos completos (`xolu`, `hub`, `publisher-orders`, `molu`) y todas las variables actuales, consulte [deployment.md](../deployment.md) y [configuration.md](../configuration.md).
 
 **Regla**: El puerto de telemetría (9090) **debe ser distinto** del puerto MCP para evitar contención y exponer métricas solo a sistemas de monitoreo internos.
 
@@ -68,11 +70,11 @@ Al arrancar, molu intenta conectar a xolu con backoff exponencial:
 
 | Parámetro | Variable | Default | Descripción |
 |-----------|----------|---------|-------------|
-| Intervalo base | `MOLU_FRONT_PING_INTERVAL` | 10s | Intervalo entre pings |
-| Timeout ping | `MOLU_FRONT_PING_TIMEOUT` | 5s | Timeout por intento |
-| Floor backoff | `MOLU_FRONT_PING_FAIL_FLOOR` | 1s | Backoff mínimo |
-| Ceiling backoff | `MOLU_FRONT_PING_FAIL_CEILING` | 30s | Backoff máximo |
-| Max intentos inicio | `MOLU_FRONT_STARTUP_MAX_ATTEMPTS` | 10 | Reintentos antes de fallar |
+| Intervalo base | `MOLU_FRONT_PING_INTERVAL` | `30s` | Intervalo entre pings |
+| Timeout ping | `MOLU_FRONT_PING_TIMEOUT` | `5s` | Timeout por intento |
+| Floor backoff | `MOLU_FRONT_PING_FAIL_FLOOR` | `1s` | Backoff mínimo |
+| Ceiling backoff | `MOLU_FRONT_PING_FAIL_CEILING` | `30s` | Backoff máximo |
+| Max intentos inicio | `MOLU_FRONT_STARTUP_MAX_ATTEMPTS` | `60` | Reintentos antes de fallar (`0` = ilimitado) |
 
 Si se agotan `MAX_ATTEMPTS`, molu emite log `SUBSTRATE_UNAVAILABLE` con `RetryMetadata` y sale con código 1.
 
@@ -115,12 +117,12 @@ MOLU_FRONT_TELEMETRY_HEALTH_PATH=/healthz
 MOLU_FRONT_TELEMETRY_ENABLED=true
 
 # Conexión xolu
-MOLU_FRONT_XOLU_URL=http://xolu:8080
-MOLU_FRONT_PING_INTERVAL=10s
+MOLU_FRONT_XOLU_URL=http://127.0.0.1:9191
+MOLU_FRONT_PING_INTERVAL=30s
 MOLU_FRONT_PING_TIMEOUT=5s
 MOLU_FRONT_PING_FAIL_FLOOR=1s
 MOLU_FRONT_PING_FAIL_CEILING=30s
-MOLU_FRONT_STARTUP_MAX_ATTEMPTS=10
+MOLU_FRONT_STARTUP_MAX_ATTEMPTS=60
 ```
 
 ## Verificación Post-Despliegue
@@ -139,9 +141,9 @@ tail -f /var/log/molu/system.log
 # Expected: logs JSON con timestamp, level, domain, component
 
 # 4. Test MCP (si streamable-http)
-curl -X POST http://localhost:8080/mcp \
+curl -X POST http://localhost:8090/mcp \
   -H "Content-Type: application/json" \
-  -d '{"method":"tools/list","params":{}}'
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}'
 ```
 
 ## Apagado Gracioso (Graceful Shutdown)
